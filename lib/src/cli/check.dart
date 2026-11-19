@@ -170,44 +170,76 @@ List<GateVerdict> gateReport({
 /// One bad file never kills the run: per-file failures are collected once
 /// per file in [CheckResult.errors]. Throws [ArgumentError] when [target]
 /// is missing. Generated files are skipped unless [includeGenerated]
-/// is true (see [collectScannableFiles]). Every rule sees only its
+/// is true — except for rules that judge them (FG-ORP-023), which
+/// always receive them (see [collectScannableFiles]). Every rule sees only its
 /// scoped extensions, so Dart visitors never parse catalog files.
 /// Rules disabled by the nearest `flutterguard.yaml` are skipped
 /// (see [enabledAnalyzers]).
 /// Results sort by file, rule id, line, and message, then deduplicate
 /// on (file, line, rule) (see [deduplicateFindings]).
 CheckResult checkPath(String target, {bool includeGenerated = false}) {
+  final excludes = loadExcludes(target);
   final files = collectScannableFiles(
     target,
     extensions: registeredExtensions,
     namePrefixes: registeredPrefixes,
     names: registeredNames,
-    includeGenerated: includeGenerated,
+    includeGenerated: _collectsGenerated(target, includeGenerated),
+    exclude: excludes.patterns,
+    excludeBase: excludes.baseDir,
   );
-  return checkFiles(files, target);
+  return checkFiles(files, target, includeGenerated: includeGenerated);
 }
 
+/// True when collection must keep generated files: the global flag
+/// is set or some enabled rule judges them (FG-ORP-023). Per-rule
+/// filtering in [analyzeFilesWithRules] keeps them away from every
+/// other rule.
+bool _collectsGenerated(String target, bool includeGenerated) =>
+    includeGenerated ||
+    enabledAnalyzers(target, ruleAnalyzers).any((r) => r.wantsGenerated);
+
+/// True when [rule] may judge [file]: generated files reach only
+/// rules that want them, unless the global flag opens them to
+/// every rule.
+bool _seesGenerated(RuleAnalyzer rule, String file, bool includeGenerated) =>
+    includeGenerated ||
+    rule.wantsGenerated ||
+    !isGeneratedDartFile(file.replaceAll(r'\', '/'));
+
 /// Runs every enabled visitor over [files] (already walked);
-/// [target] anchors config discovery. Findings sort and dedup
-/// per SYS-CLI-001a §2.
-CheckResult checkFiles(List<String> files, String target) {
+/// [target] anchors config discovery. Findings sort, dedup, and
+/// drop rationale-waived rows per SYS-CLI-001a §2.
+/// [includeGenerated] opens generated files to every rule; without
+/// it only rules that want them see them.
+CheckResult checkFiles(
+  List<String> files,
+  String target, {
+  bool includeGenerated = false,
+}) {
   final enabled = enabledAnalyzers(target, ruleAnalyzers);
   final batched = enabled.where((r) => r.id == batchRuleId).toList();
   final immediate = enabled.where((r) => r.id != batchRuleId).toList();
   final (:findings, :errors, :msByRule) = analyzeFilesWithRules(
     files,
     immediate,
+    includeGenerated: includeGenerated,
   );
   final all = [...findings];
   for (final rule in batched) {
-    final batch = analyzeBatchRule(files, target, rule);
+    final batch = analyzeBatchRule(
+      files,
+      target,
+      rule,
+      includeGenerated: includeGenerated,
+    );
     all.addAll(batch.findings);
     errors.addAll(batch.errors);
     msByRule[rule.id] = (msByRule[rule.id] ?? 0) + batch.ms;
   }
   all.sort(_byFileRuleLine);
   return CheckResult(
-    findings: deduplicateFindings(all),
+    findings: applyRationaleWaivers(deduplicateFindings(all)),
     errors: errors,
     msByRule: msByRule,
   );
@@ -218,14 +250,20 @@ CheckResult checkFiles(List<String> files, String target) {
 /// Shared by the sequential and parallel scans so batch
 /// verdicts never drift.
 ({List<CheckFinding> findings, List<CheckError> errors, int ms})
-analyzeBatchRule(List<String> files, String target, RuleAnalyzer rule) {
+analyzeBatchRule(
+  List<String> files,
+  String target,
+  RuleAnalyzer rule, {
+  bool includeGenerated = false,
+}) {
   final findings = <CheckFinding>[];
   final errors = <CheckError>[];
   final watch = Stopwatch()..start();
   try {
     final verdicts = analyzeFormatBatch([
       for (final file in files)
-        if (rule.scopes(file)) file,
+        if (rule.scopes(file) && _seesGenerated(rule, file, includeGenerated))
+          file,
     ]);
     for (final entry in verdicts.entries) {
       for (final violation in entry.value) {
@@ -291,6 +329,73 @@ List<CheckFinding> deduplicateFindings(List<CheckFinding> sorted) {
   return merged;
 }
 
+/// Drops [findings] waived by rationale markers: a `//` comment
+/// with a marker word on the finding's line or directly above it
+/// (the FG-LINT-009 marker words, applied to every rule —
+/// stricter than LINT's loose preceding prose, since explanatory
+/// comments routinely sit above real violations). Unreadable files
+/// and out-of-range lines never waive (fail-closed).
+/// Line-based heuristic: `//` opens a comment only at line start
+/// or after whitespace/punctuation, so `http://` URLs inside
+/// strings never count. Applies in `check` (hence MCP
+/// `analyze_ast`), never in `grade` (vectors stay pure).
+List<CheckFinding> applyRationaleWaivers(List<CheckFinding> findings) {
+  final cache = <String, List<String>?>{};
+  return [
+    for (final finding in findings)
+      if (!_isWaived(finding, cache)) finding,
+  ];
+}
+
+/// True when [finding] carries a marker comment on its line or an
+/// own-line marker comment directly above it. File contents come
+/// from [cache] (one read per file; null marks unreadable).
+bool _isWaived(CheckFinding finding, Map<String, List<String>?> cache) {
+  final lines = cache.putIfAbsent(finding.file, () {
+    try {
+      return File(finding.file).readAsStringSync().split('\n');
+    } catch (_) {
+      return null;
+    }
+  });
+  if (lines == null || finding.line < 1 || finding.line > lines.length) {
+    return false;
+  }
+  if (_hasMarkerComment(lines[finding.line - 1])) return true;
+  if (finding.line < 2) return false;
+  return _isMarkerProse(lines[finding.line - 2]);
+}
+
+/// True when [line] carries a `//` comment with a rationale marker
+/// word (`rationale:`, ...) followed by text.
+bool _hasMarkerComment(String line) {
+  var start = line.indexOf('//');
+  while (start != -1) {
+    final before = start == 0 ? '' : line[start - 1];
+    if (before.isEmpty || ' \t;{}(),'.contains(before)) {
+      return hasWaiverMarker(line.substring(start + 2));
+    }
+    start = line.indexOf('//', start + 2);
+  }
+  return false;
+}
+
+/// True for an own-line `//` comment carrying a rationale marker
+/// (non-doc, non-ignore) — a reviewed line above the finding.
+/// Stricter than FG-LINT-009's preceding prose (which accepts any
+/// text): explanatory comments above real violations must not
+/// waive them.
+bool _isMarkerProse(String line) {
+  final trimmed = line.trim();
+  if (!trimmed.startsWith('//') || trimmed.startsWith('///')) {
+    return false;
+  }
+  if (trimmed.contains('ignore_for_file:') || trimmed.contains('ignore:')) {
+    return false;
+  }
+  return hasWaiverMarker(trimmed.substring(2));
+}
+
 /// Runs [analyzers] over [files], collecting findings and one error
 /// per broken file. Shared `check`/lite loop: findings sort by file,
 /// then rule id, then line for determinism. Timings accrue per rule
@@ -300,7 +405,11 @@ List<CheckFinding> deduplicateFindings(List<CheckFinding> sorted) {
   List<CheckError> errors,
   Map<String, int> msByRule,
 })
-analyzeFilesWithRules(List<String> files, List<RuleAnalyzer> analyzers) {
+analyzeFilesWithRules(
+  List<String> files,
+  List<RuleAnalyzer> analyzers, {
+  bool includeGenerated = false,
+}) {
   final findings = <CheckFinding>[];
   final errors = <CheckError>[];
   final msByRule = <String, int>{};
@@ -308,6 +417,7 @@ analyzeFilesWithRules(List<String> files, List<RuleAnalyzer> analyzers) {
   for (final file in files) {
     for (final rule in analyzers) {
       if (!rule.scopes(file)) continue;
+      if (!_seesGenerated(rule, file, includeGenerated)) continue;
       final watch = Stopwatch()..start();
       try {
         for (final violation in rule.analyze(file)) {
@@ -337,14 +447,15 @@ analyzeFilesWithRules(List<String> files, List<RuleAnalyzer> analyzers) {
 }
 
 /// Runs the per-file × per-rule loop over one shard [request]
-/// (keys `files` and `rules`: plain data only — no function
-/// crosses the boundary; the worker re-resolves the registry
+/// (keys `files`, `rules`, and `generated`: plain data only — no
+/// function crosses the boundary; the worker re-resolves the registry
 /// by id from its own copy, so the FG-LINT-009 `severityFor`
 /// closure stays in-isolate). Top-level: the [Isolate.run]
 /// computation shape. Returns plain-data maps (`findings`,
 /// `errors`, `ms`) for [checkFilesParallel] to rehydrate.
 /// Unknown rule ids are ignored (fail-open on ids: a typo
-/// scans less, never verdicts).
+/// scans less, never verdicts). A missing `generated` key reads
+/// false (pre-flag callers stay default-scoped).
 Map<String, Object?> analyzeShard(Map<String, Object?> request) {
   final files = (request['files'] as List).cast<String>();
   final ids = Set<String>.from(request['rules'] as List);
@@ -355,6 +466,7 @@ Map<String, Object?> analyzeShard(Map<String, Object?> request) {
   final (:findings, :errors, :msByRule) = analyzeFilesWithRules(
     files,
     analyzers,
+    includeGenerated: request['generated'] as bool? ?? false,
   );
   return {
     'findings': [for (final finding in findings) finding.toJson()],
@@ -411,6 +523,7 @@ Future<CheckResult> checkFilesParallel(
   List<String> files,
   String target, {
   required int jobs,
+  bool includeGenerated = false,
   Future<Map<String, Object?>> Function(Map<String, Object?> request)? runShard,
   void Function()? onFallback,
 }) async {
@@ -424,7 +537,11 @@ Future<CheckResult> checkFilesParallel(
   final errors = <CheckError>[];
   final msByRule = <String, int>{};
   if (workers <= 1) {
-    final sync = analyzeFilesWithRules(files, immediate);
+    final sync = analyzeFilesWithRules(
+      files,
+      immediate,
+      includeGenerated: includeGenerated,
+    );
     findings.addAll(sync.findings);
     errors.addAll(sync.errors);
     msByRule.addAll(sync.msByRule);
@@ -433,7 +550,7 @@ Future<CheckResult> checkFilesParallel(
     final results = await Future.wait([
       for (final shard in shards)
         _runShard(
-          {'files': shard, 'rules': ruleIds},
+          {'files': shard, 'rules': ruleIds, 'generated': includeGenerated},
           runShard: runShard,
           onFallback: onFallback,
         ),
@@ -469,14 +586,19 @@ Future<CheckResult> checkFilesParallel(
   }
   final all = [...findings];
   for (final rule in batched) {
-    final batch = analyzeBatchRule(files, target, rule);
+    final batch = analyzeBatchRule(
+      files,
+      target,
+      rule,
+      includeGenerated: includeGenerated,
+    );
     all.addAll(batch.findings);
     errors.addAll(batch.errors);
     msByRule[rule.id] = (msByRule[rule.id] ?? 0) + batch.ms;
   }
   all.sort(_byFileRuleLine);
   return CheckResult(
-    findings: deduplicateFindings(all),
+    findings: applyRationaleWaivers(deduplicateFindings(all)),
     errors: errors,
     msByRule: msByRule,
   );
@@ -587,6 +709,7 @@ Future<int> check(List<String> args) async {
     return 2;
   }
   final target = targets.single;
+  final excludes = loadExcludes(target);
   late final CheckResult result;
   try {
     var files = collectScannableFiles(
@@ -594,7 +717,9 @@ Future<int> check(List<String> args) async {
       extensions: registeredExtensions,
       namePrefixes: registeredPrefixes,
       names: registeredNames,
-      includeGenerated: includeGenerated,
+      includeGenerated: _collectsGenerated(target, includeGenerated),
+      exclude: excludes.patterns,
+      excludeBase: excludes.baseDir,
     );
     if (diffMode) {
       final changed = resolveChangedFiles(target, diffBase ?? 'origin/main');
@@ -604,8 +729,13 @@ Future<int> check(List<String> args) async {
       ];
     }
     result = jobs <= 1
-        ? checkFiles(files, target)
-        : await checkFilesParallel(files, target, jobs: jobs);
+        ? checkFiles(files, target, includeGenerated: includeGenerated)
+        : await checkFilesParallel(
+            files,
+            target,
+            jobs: jobs,
+            includeGenerated: includeGenerated,
+          );
   } on ArgumentError catch (error) {
     stderr.writeln(error.message);
     return 2;
@@ -636,6 +766,8 @@ Future<int> check(List<String> args) async {
       target,
       extensions: const {},
       names: const {'pubspec.yaml'},
+      exclude: excludes.patterns,
+      excludeBase: excludes.baseDir,
     )) {
       final DepAuditResult audit;
       try {
@@ -683,6 +815,8 @@ Future<int> check(List<String> args) async {
       target,
       extensions: const {},
       names: const {'pubspec.yaml'},
+      exclude: excludes.patterns,
+      excludeBase: excludes.baseDir,
     )) {
       final audit = runLicenseAudit(
         File(pubspec).parent.path,

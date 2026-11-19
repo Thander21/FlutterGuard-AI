@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+import '../rule_params.dart';
 import '../util.dart';
 import 'rules.dart';
 
@@ -33,6 +34,38 @@ class _RulesConfig {
 
   final bool defaultEnabled;
   final Map<String, bool> explicit;
+}
+
+/// Top-level `exclude:` globs plus the config dir they relativize
+/// against (extends the built-in machine-output defaults, never
+/// replaces them).
+class ExcludeConfig {
+  const ExcludeConfig({required this.patterns, required this.baseDir});
+
+  final Set<String> patterns;
+
+  /// Forward-slash config directory anchoring the globs.
+  final String baseDir;
+}
+
+/// Loads the top-level `exclude:` list of the nearest config.
+/// Missing/broken configs and non-list values yield no patterns;
+/// non-string entries are skipped. Never throws. Delegates to the
+/// shared section loader (the twin it replaced rated TP under
+/// SYS-DRY-001).
+ExcludeConfig loadExcludes(String target) {
+  final section = RuleSection.load(target, 'exclude');
+  final raw = section.value;
+  if (raw is! List) {
+    return const ExcludeConfig(patterns: {}, baseDir: '');
+  }
+  return ExcludeConfig(
+    patterns: {
+      for (final entry in raw)
+        if (entry is String) entry,
+    },
+    baseDir: section.baseDir,
+  );
 }
 
 /// Reads the `rules` map of the nearest config, or null when no

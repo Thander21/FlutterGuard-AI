@@ -50,6 +50,7 @@ class RuleAnalyzer {
     this.extensions = const {'.dart'},
     this.namePrefixes = const {},
     this.names = const {},
+    this.wantsGenerated = false,
   });
 
   /// Stable rule id (e.g. `FG-BLOC-001`).
@@ -82,6 +83,12 @@ class RuleAnalyzer {
   /// Exact basenames this rule reads (default: none; singletons
   /// like `pubspec.yaml` match neither an extension nor a prefix).
   final Set<String> names;
+
+  /// True when this rule judges generated files (FG-ORP-023):
+  /// collection feeds them to this rule even in default scans,
+  /// while every other rule skips them unless
+  /// `--include-generated` is set.
+  final bool wantsGenerated;
 
   /// True when [file] is in this rule's scope.
   bool scopes(String file) {
@@ -214,6 +221,7 @@ final ruleAnalyzers = <RuleAnalyzer>[
     id: 'FG-ORP-023',
     spec: 'specs/TS-23-orphan-guard.md',
     analyze: analyzeOrpFile,
+    wantsGenerated: true,
   ),
   RuleAnalyzer(
     id: 'FG-LYR-024',

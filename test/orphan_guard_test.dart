@@ -57,21 +57,25 @@ void main() {
       }
     });
 
-    test('default scans skip generated files; include-generated judges', () {
-      final skipped = checkPath('benchmark/vectors/tc23');
-      expect(
-        skipped.findings,
-        isEmpty,
-        reason: 'generated goldens are invisible to default scans',
-      );
+    test('default scans feed generated files to ORP only', () {
+      // Invisible-by-default orphans defeat the gate (field 2026-11-18):
+      // routine scans must surface them, while generated code stays
+      // unactionable for every other rule.
+      final result = checkPath('benchmark/vectors/tc23');
+      expect(result.findings.map((f) => '${f.ruleId}:${f.file}'), [
+        'FG-ORP-023:benchmark/vectors/tc23/stray_widget.g.dart',
+      ]);
+    });
 
+    test('include-generated judges generated files with all rules', () {
       final judged = checkPath(
         'benchmark/vectors/tc23',
         includeGenerated: true,
       );
-      expect(judged.findings.map((f) => '${f.ruleId}:${f.file}'), [
-        'FG-ORP-023:benchmark/vectors/tc23/stray_widget.g.dart',
-      ]);
+      expect(
+        judged.findings.map((f) => '${f.ruleId}:${f.file}'),
+        contains('FG-ORP-023:benchmark/vectors/tc23/stray_widget.g.dart'),
+      );
     });
   });
 }

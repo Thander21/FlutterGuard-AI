@@ -32,9 +32,12 @@ natural complement: every `.g.dart`/`.freezed.dart`/`.gr.dart`/
 The check is per-file and universal (no config — sibling
 existence is never project-varying): strip the generated
 suffix, append `.dart`, require the sibling. Generated files
-stay skipped by default scans (that rule is unchanged); this
-gate judges them when collected — directly (as `grade` does)
-or under `--include-generated`.
+stay skipped by default scans for every other rule, but
+collection feeds them to this one — orphans surface in
+routine scans while generated code stays unactionable
+everywhere else (field calibration 2026-11-18: invisible
+by default, the gate never fired). `--include-generated`
+additionally judges generated files with all rules.
 
 # 2. Canonical Auto-Heal Recipe (Before / After)
 
@@ -61,10 +64,12 @@ redirect — then delete the orphan.
   fixture]
 - Plain `.dart` (no generated suffix): MUST NOT be flagged.
   [eval: unit fixture]
-- Default scans skip generated files (the orphan vectors
-  are invisible to them); `--include-generated` judges the
-  tc23 tree with exactly the orphan flagged. [eval: unit
+- Default scans feed generated files to this rule only:
+  the tc23 tree surfaces exactly the orphan, and no other
+  rule judges the generated goldens. [eval: unit
   fixture (check_test)]
+- `--include-generated` judges generated files with all
+  rules (the orphan still flagged). [eval: unit fixture]
 - `build.yaml`-redirected outputs may false-positive (no
   build awareness in v1 — the source lives elsewhere by
   design). [unevaluated]

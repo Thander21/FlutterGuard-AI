@@ -50,21 +50,26 @@ void main() {
       );
     });
 
-    test(
-      'skips generated files unless --include-generated is passed',
-      () async {
-        final root = Directory.systemTemp.createTempSync('check_cli_test.');
-        try {
-          File('${root.path}/store.g.dart').writeAsStringSync(
-            File('benchmark/vectors/TC-01_bloc.bad.dart').readAsStringSync(),
-          );
-          expect(await cli.check([root.path]), isZero);
-          expect(await cli.check(['--include-generated', root.path]), 1);
-        } finally {
-          root.deleteSync(recursive: true);
-        }
-      },
-    );
+    test('surfaces orphans by default; other rules skip generated unless --include-generated is passed', () async {
+      final bad = File('benchmark/vectors/TC-01_bloc.bad.dart')
+          .readAsStringSync();
+      final orphan = Directory.systemTemp.createTempSync('check_cli_test.');
+      final paired = Directory.systemTemp.createTempSync('check_cli_test.');
+      try {
+        // Lone orphan: ORP fires in default scans (exit 1).
+        File('${orphan.path}/store.g.dart').writeAsStringSync(bad);
+        expect(await cli.check([orphan.path]), 1);
+        // Paired generated file with violation content: every other
+        // rule skips it by default (exit 0), judges it opted in.
+        File('${paired.path}/store.g.dart').writeAsStringSync(bad);
+        File('${paired.path}/store.dart').writeAsStringSync('// source\n');
+        expect(await cli.check([paired.path]), isZero);
+        expect(await cli.check(['--include-generated', paired.path]), 1);
+      } finally {
+        orphan.deleteSync(recursive: true);
+        paired.deleteSync(recursive: true);
+      }
+    });
 
     test('--update-baseline writes counts and exits 0 (R2-2)', () async {
       final root = Directory.systemTemp.createTempSync('check_cli_test.');

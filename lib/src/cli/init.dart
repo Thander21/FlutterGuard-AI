@@ -64,6 +64,12 @@ gates:
 # licenses:
 #   deny: [GPL, AGPL]
 #   allow_pkgs: {legacy_vendor: LicenseRef-Legal}
+# Walk excludes (extends the built-in machine-output defaults
+# (ephemeral, .plugin_symlinks, .dart_tool, build, .git,
+# .widget_preview), never replaces them):
+# exclude:
+#   - 'docs/_archive/**'
+#   - 'vendor/**'
 ''';
 
 /// Marker guarding the generated pre-commit hook (SYS-CLI-001b).

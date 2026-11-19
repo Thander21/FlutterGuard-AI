@@ -217,21 +217,130 @@ void main() {
         final genDir = Directory('${root.path}/generated')..createSync();
         File('${genDir.path}/schema.dart').writeAsStringSync(bad);
 
+        // Generated files reach only FG-ORP-023 by default (field
+        // 2026-11-18): the orphan surfaces, everything else stays
+        // unactionable for the remaining rules.
         final skipped = checkPath(root.path);
         expect(skipped.findings, isNotEmpty);
         expect(
-          skipped.findings.map((f) => f.file),
-          everyElement(endsWith('plain.dart')),
+          skipped.findings.map((f) => f.file).toSet(),
+          unorderedEquals([endsWith('plain.dart'), endsWith('store.g.dart')]),
+        );
+        expect(
+          skipped.findings
+              .where((f) => f.file.endsWith('store.g.dart'))
+              .map((f) => f.ruleId)
+              .toSet(),
+          {'FG-ORP-023'},
         );
 
         final included = checkPath(root.path, includeGenerated: true);
         expect(included.findings.map((f) => f.file).toSet(), hasLength(4));
 
-        expect(checkPath(generated.path).findings, isEmpty);
+        expect(checkPath(generated.path).findings.map((f) => f.ruleId), [
+          'FG-ORP-023',
+        ]);
         expect(
           checkPath(generated.path, includeGenerated: true).findings,
           isNotEmpty,
         );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('check honors config excludes end to end', () {
+      final root = Directory.systemTemp.createTempSync('check_test.');
+      try {
+        final bad = File('benchmark/vectors/TC-01_bloc.bad.dart')
+            .readAsStringSync();
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+version: 2
+exclude:
+  - vendor/**
+''');
+        File('${root.path}/lib/bad.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(bad);
+        File('${root.path}/vendor/v.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(bad);
+        File('${root.path}/build/out.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(bad);
+        final result = checkPath(root.path);
+        expect(result.findings, isNotEmpty);
+        expect(
+          result.findings.map((f) => f.file).toSet(),
+          everyElement(endsWith('lib/bad.dart')),
+        );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('rationale markers waive findings universally', () {
+      final root = Directory.systemTemp.createTempSync('check_test.');
+      try {
+        File('${root.path}/waived_same.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    emit(x); // rationale: harness double, never closed
+  }
+}
+''');
+        File('${root.path}/waived_above.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    // rationale: harness double, never closed
+    emit(x);
+  }
+}
+''');
+        File('${root.path}/kept_prose.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    // the harness double below is never closed
+    emit(x);
+  }
+}
+''');
+        File('${root.path}/kept_far.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    // reviewed: harness double
+
+    emit(x);
+  }
+}
+''');
+        File('${root.path}/kept_bare.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    emit(x); // rationale:
+  }
+}
+''');
+        File('${root.path}/kept_plain.dart').writeAsStringSync('''
+class C extends Cubit<S> {
+  Future<void> m() async {
+    await f();
+    emit(x);
+  }
+}
+''');
+        final result = checkPath(root.path);
+        expect(result.findings.map((f) => f.file.split('/').last).toSet(), {
+          'kept_far.dart',
+          'kept_bare.dart',
+          'kept_plain.dart',
+          'kept_prose.dart',
+        });
       } finally {
         root.deleteSync(recursive: true);
       }

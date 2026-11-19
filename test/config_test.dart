@@ -86,5 +86,31 @@ rules:
         root.deleteSync(recursive: true);
       }
     });
+
+    test('loadExcludes reads the top-level list leniently', () {
+      final root = Directory.systemTemp.createTempSync('config_test.');
+      try {
+        final base = root.path.replaceAll(r'\', '/');
+        expect(loadExcludes(root.path).patterns, isEmpty);
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+version: 2
+exclude:
+  - vendor/**
+  - 42
+  - docs/_archive/**
+''');
+        final loaded = loadExcludes(root.path);
+        expect(loaded.patterns, {'vendor/**', 'docs/_archive/**'});
+        expect(loaded.baseDir, base);
+        File('${root.path}/flutterguard.yaml')
+            .writeAsStringSync('version: 2\nexclude: false\n');
+        expect(loadExcludes(root.path).patterns, isEmpty);
+        File('${root.path}/flutterguard.yaml')
+            .writeAsStringSync('{{{unparseable');
+        expect(loadExcludes(root.path).patterns, isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
   });
 }

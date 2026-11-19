@@ -32,12 +32,40 @@ on uncalibrated thresholds is barred. `--diff-base` implies
 requires `--baseline` and rejects `--diff` (a diff-scoped
 rewrite would silently prune the legacy baseline).
 
-Generated files are skipped by default: `*.g.dart`,
-`*.freezed.dart`, `*.gr.dart`, `*.mocks.dart`, Flutter l10n
-catalogs (`app_localizations*.dart`), and anything under a
+Generated files are skipped by default for every rule except
+FG-ORP-023 (which judges them — orphans must surface in
+routine scans): `*.g.dart`, `*.freezed.dart`, `*.gr.dart`,
+`*.mocks.dart`, Flutter l10n catalogs
+(`app_localizations*.dart`), and anything under a
 `generated/`, `gen/`, or `flutter_gen/` directory — findings
 there are unactionable (the next build overwrites any fix).
-`--include-generated` scans them (SYS-CAL-002 P0-3).
+`--include-generated` scans them with all rules (SYS-CAL-002
+P0-3).
+
+Walk excludes (field calibration 2026-11-18): directory walks
+skip machine-output subtrees — any target-relative segment in
+`ephemeral/`, `.plugin_symlinks/`, `.dart_tool/`, `build/`,
+`.git/`, `.widget_preview/` (IDE-vendored DevTools code, never
+project code) — plus the top-level `exclude:` globs of the nearest
+`flutterguard.yaml` (same v1 engine and config-relative,
+absolute-when-outside keys as rule `except` lists; the list
+extends the defaults, never replaces them). An explicit file
+target always scans (explicit beats exclude); a directory
+target scans its own subtree (defaults match target-relative).
+Missing/broken configs and non-string entries degrade to
+defaults-only, never to file verdicts.
+
+Finding waivers (field calibration 2026-11-18): a finding drops
+when its line or the line directly above carries a `//`
+rationale marker (`justificativa:`/`rationale:`/`reason:`/
+`motivo:` plus non-blank text, the FG-LINT-009 marker words;
+the preceding line must be own-line, non-doc, non-ignore).
+Marker-required on both lines — stricter than LINT-009's loose
+preceding prose, since explanatory comments routinely sit above
+real violations. Line-based and fail-closed (unreadable files
+and out-of-range lines never waive); applies in `check`
+(sequential and parallel tails, hence MCP `analyze_ast`), never
+in `grade` (vectors stay pure).
 
 File scopes (SYS-CAL-003 R2-5 tail T4): the walk covers the
 registered extension union (`.dart` plus every non-Dart scope

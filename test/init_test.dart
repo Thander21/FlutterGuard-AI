@@ -38,6 +38,7 @@ void main() {
         'test:',
         'validate:',
         'commit-check',
+        'exclude:',
       ]) {
         expect(yamlText, contains(key));
       }

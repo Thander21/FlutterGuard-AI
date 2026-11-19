@@ -22,6 +22,23 @@ const generatedFileSuffixes = [
 /// Directory segments whose subtrees are machine-generated output.
 const generatedDirSegments = {'generated', 'gen', 'flutter_gen'};
 
+/// True when [path] sits under a `test/` directory (exact segment
+/// match, either separator): pumped harnesses and fixture imports
+/// follow a different hazard model, so FG-ASYNC-002 and FG-ARCH-003
+/// exempt them.
+bool isTestPath(String path) =>
+    path.replaceAll(r'\', '/').split('/').contains('test');
+
+/// Rationale marker words (case-insensitive) shared by FG-LINT-009
+/// suppressions and the universal finding waiver: a marker justifies
+/// only with non-blank text after it.
+bool hasWaiverMarker(String text) => _waiverMarker.hasMatch(text);
+
+final _waiverMarker = RegExp(
+  r'\b(?:justificativa|rationale|reason|motivo):\s*\S',
+  caseSensitive: false,
+);
+
 /// True when [normalizedPath] (forward slashes) is machine-generated
 /// output: a generated suffix, a Flutter l10n catalog
 /// (`app_localizations*.dart`), or a file under a generated-output
@@ -50,11 +67,18 @@ bool isGeneratedDartFile(String normalizedPath) {
 /// directory) yields an empty list. Generated files (see
 /// [isGeneratedDartFile]) are skipped unless [includeGenerated] is
 /// true — including an explicitly targeted single generated file.
-List<String> collectDartFiles(String target, {bool includeGenerated = false}) {
+List<String> collectDartFiles(
+  String target, {
+  bool includeGenerated = false,
+  Set<String> exclude = const {},
+  String excludeBase = '',
+}) {
   return collectScannableFiles(
     target,
     extensions: const {'.dart'},
     includeGenerated: includeGenerated,
+    exclude: exclude,
+    excludeBase: excludeBase,
   );
 }
 
@@ -69,13 +93,17 @@ List<String> collectDartFiles(String target, {bool includeGenerated = false}) {
 /// files are skipped unless [includeGenerated] is true. `check`
 /// passes the registered rules' extension/prefix/name unions, so
 /// non-Dart rules (`.arb`, `.env*`, `pubspec.yaml`) join the walk
-/// without touching this loop.
+/// without touching this loop. Directory walks also skip default
+/// machine-output segments plus [exclude] globs (keys relative to
+/// [excludeBase]); an explicit file target always scans.
 List<String> collectScannableFiles(
   String target, {
   required Set<String> extensions,
   Set<String> namePrefixes = const {},
   Set<String> names = const {},
   bool includeGenerated = false,
+  Set<String> exclude = const {},
+  String excludeBase = '',
 }) {
   final type = FileSystemEntity.typeSync(target);
   if (type == FileSystemEntityType.notFound) {
@@ -88,6 +116,8 @@ List<String> collectScannableFiles(
       namePrefixes: namePrefixes,
       names: names,
       includeGenerated: includeGenerated,
+      exclude: exclude,
+      excludeBase: excludeBase,
     );
   }
   if (_matchesScope(target, extensions, namePrefixes, names)) {
@@ -98,14 +128,35 @@ List<String> collectScannableFiles(
   return const [];
 }
 
-/// Sorted files under directory [target] matching the scope.
+/// Directory segments never walked in directory scans (SYS-CLI-001a
+/// §2): machine-output and VCS trees that are never project code.
+/// An explicit target beats them (a file target always scans; a
+/// directory target scans its own subtree, since matching is
+/// target-relative).
+const defaultExcludedSegments = {
+  'ephemeral',
+  '.plugin_symlinks',
+  '.dart_tool',
+  'build',
+  '.git',
+  '.widget_preview',
+};
+
+/// Sorted files under directory [target] matching the scope and
+/// outside the excludes: default machine-output segments plus
+/// [exclude] globs matched config-relative (absolute when outside
+/// [excludeBase]), the same v1 engine and keys as rule `except`
+/// lists.
 List<String> _walkDir(
   String target, {
   required Set<String> extensions,
   required Set<String> namePrefixes,
   required Set<String> names,
   required bool includeGenerated,
+  required Set<String> exclude,
+  required String excludeBase,
 }) {
+  final targetAbs = File(target).absolute.path.replaceAll(r'\', '/');
   final files =
       Directory(target)
           .listSync(recursive: true)
@@ -113,11 +164,35 @@ List<String> _walkDir(
           .where(
             (file) => _matchesScope(file.path, extensions, namePrefixes, names),
           )
+          .where(
+            (file) => !_excluded(file.path, targetAbs, exclude, excludeBase),
+          )
           .map((file) => _normalize(file.path))
           .where((file) => includeGenerated || !isGeneratedDartFile(file))
           .toList()
         ..sort();
   return files;
+}
+
+/// True when walked [path] is excluded: a default machine-output
+/// segment in its target-relative form, or an [exclude] glob
+/// matching its [excludeBase]-relative key (absolute outside it).
+bool _excluded(
+  String path,
+  String targetAbs,
+  Set<String> exclude,
+  String excludeBase,
+) {
+  final abs = File(path).absolute.path.replaceAll(r'\', '/');
+  final rel = abs.startsWith('$targetAbs/')
+      ? abs.substring(targetAbs.length + 1)
+      : abs;
+  if (rel.split('/').any(defaultExcludedSegments.contains)) return true;
+  if (exclude.isEmpty) return false;
+  final key = excludeBase.isNotEmpty && abs.startsWith('$excludeBase/')
+      ? abs.substring(excludeBase.length + 1)
+      : abs;
+  return exclude.any((pattern) => globMatches(pattern, key));
 }
 
 /// True when [path] matches [extensions] (suffix), [namePrefixes]

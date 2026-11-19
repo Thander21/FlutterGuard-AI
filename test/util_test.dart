@@ -135,6 +135,71 @@ void main() {
       }
     });
 
+    test('walk skips default-excluded machine-output segments', () {
+      final root = Directory.systemTemp.createTempSync('collect_test.');
+      try {
+        File('${root.path}/lib/ok.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void main() {}\n');
+        for (final dir in [
+          'build',
+          '.dart_tool',
+          'windows/flutter/ephemeral',
+          'windows/flutter/ephemeral/.plugin_symlinks/pkg',
+          '.widget_preview/lib',
+          '.git/hooks',
+        ]) {
+          File('${root.path}/$dir/noise.dart')
+            ..createSync(recursive: true)
+            ..writeAsStringSync('void main() {}\n');
+        }
+        final files = collectScannableFiles(
+          root.path,
+          extensions: const {'.dart'},
+        );
+        expect(files.map((f) => f.split('/').last), ['ok.dart']);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('explicit file target beats default excludes', () {
+      final root = Directory.systemTemp.createTempSync('collect_test.');
+      try {
+        final out = File('${root.path}/build/out.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void main() {}\n');
+        expect(
+          collectScannableFiles(out.path, extensions: const {'.dart'}),
+          isNotEmpty,
+        );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('exclude patterns match config-relative keys', () {
+      final root = Directory.systemTemp.createTempSync('collect_test.');
+      try {
+        File('${root.path}/lib/b.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void main() {}\n');
+        File('${root.path}/vendor/a.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('void main() {}\n');
+        final base = root.path.replaceAll(r'\', '/');
+        final files = collectScannableFiles(
+          root.path,
+          extensions: const {'.dart'},
+          exclude: const {'vendor/**'},
+          excludeBase: base,
+        );
+        expect(files.map((f) => f.split('/').last), ['b.dart']);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
     test('collectDartFiles stays dart-only (delegate parity)', () {
       final root = Directory.systemTemp.createTempSync('collect_test.');
       try {
@@ -222,6 +287,29 @@ void main() {
       } finally {
         root.deleteSync(recursive: true);
       }
+    });
+  });
+
+  group('isTestPath', () {
+    test('matches exact test segments on either separator', () {
+      expect(isTestPath('pkg/test/widget/a_test.dart'), isTrue);
+      expect(isTestPath(r'pkg\test\widget\a_test.dart'), isTrue);
+      expect(isTestPath('test/a.dart'), isTrue);
+      expect(isTestPath('pkg/lib/contest/a.dart'), isFalse);
+      expect(isTestPath('pkg/lib/test.dart'), isFalse);
+      expect(isTestPath('pkg/lib/a.dart'), isFalse);
+    });
+  });
+
+  group('hasWaiverMarker', () {
+    test('needs a marker word with text after it', () {
+      expect(hasWaiverMarker('rationale: harness double'), isTrue);
+      expect(hasWaiverMarker('MOTIVO: intencional'), isTrue);
+      expect(hasWaiverMarker('reason: x, justificativa: y'), isTrue);
+      expect(hasWaiverMarker('rationale:'), isFalse);
+      expect(hasWaiverMarker('rationale:   '), isFalse);
+      expect(hasWaiverMarker('just a comment'), isFalse);
+      expect(hasWaiverMarker('irrational: x'), isFalse);
     });
   });
 }
