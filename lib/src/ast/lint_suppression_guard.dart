@@ -13,6 +13,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import '../util.dart';
 import 'rule_violation.dart';
 
 /// A single FG-LINT-009 violation.
@@ -159,13 +160,6 @@ bool _isLineComment(String lexeme) {
   return lexeme.length > 3 && lexeme[3] == '/';
 }
 
-/// Rationale marker words (case-insensitive) that justify a
-/// suppression when non-blank text follows them.
-final _markerPattern = RegExp(
-  r'\b(?:justificativa|rationale|reason|motivo):\s*\S',
-  caseSensitive: false,
-);
-
 /// A bare marker word with nothing after it (`justificativa:`):
 /// an empty rationale, never a justification.
 final _bareMarker = RegExp(
@@ -192,7 +186,7 @@ bool _isJustified(String lexeme, String directive) {
   if (separator != -1 && rest.substring(separator + 2).trim().isNotEmpty) {
     return true;
   }
-  if (_markerPattern.hasMatch(rest) || _dashPattern.hasMatch(rest)) {
+  if (hasWaiverMarker(rest) || _dashPattern.hasMatch(rest)) {
     return true;
   }
   final codes = separator == -1 ? rest : rest.substring(0, separator);
