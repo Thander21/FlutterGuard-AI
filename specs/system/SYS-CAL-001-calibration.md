@@ -785,6 +785,52 @@ SYS-TELE-001 first (canon rule §4).
   — twin-clean. 13 lib pairs pinned, 0 actionable, HOLD
   reaffirmed. MET set unchanged (2 pins); skip set
   unchanged.
+- Field pilot-3 (2026-11-18 — ERP PDV D+ third-party Flutter
+  app, 741 lib + 519 test files): MET depth/params counts as
+  retune input (SYS-CAL-002/003 field precedent — recorded
+  here, NOT joined to the corpus; the tripwire keeps pinning
+  corpus v1). Owned-code depth flags: 6:761 / 7:498 / 8:319 /
+  9:173 / 10:111 / 11+:144 (2006 total); params flags: 63.
+  Sampled depth-6 flag (idiomatic settings screen
+  `Scaffold`/`ListView`/`Card`/`Column`/`ListTile`/`Text`)
+  is contract-TP but NOT blocking-worthy — an FP for flip
+  purposes (idiomatic-screen pattern, still open). Sampled
+  params flag (8-param const positional DTO) is
+  contract-TP, blocking-worthiness unjudged. What-if
+  budgets on this pilot: 6 keeps 1,245; 7 keeps 747; 8
+  keeps 428. HOLD reaffirmed (no unanimity, no flip); a
+  retune needs judged samples at the candidate budget, not
+  these raw counts. Full run: `docs/
+  calibration-erp-pdv-2026-11-18.md`.
+- Re-ratifications: 2026-11-18 — field-fix wave (S1/S2/S4-S9,
+  this turn): the ARCH carve-out growth surfaced two
+  guard-idiom FPs (`ArchLayerGuard`~=`MetricGuard` @0.805
+  and ~=`_ArgScanner` @0.807 — same deliberate per-rule
+  visitor skeleton as the pinned banned-hubbed idiom FPs;
+  different rules and domains, extraction across
+  node/violation types forced, not actionable) and re-keyed
+  the arch hub `74` → `77`; the ASYNC same-file-callee
+  pre-pass surfaced the entry-function pair
+  `analyzeAsyncFile`~=`analyzeListKeyFile` @0.824, judged
+  FP, runner-pipeline class (parse→collect→visit→
+  dedupe→sort skeleton with disjoint rule cores — async
+  statement scanner vs key scope facts; below the
+  0.95-heal bar); the new `loadExcludes` briefly twinned
+  `RuleSection.load` @0.827, judged TP (shared discovery/
+  parse/degrade logic) and HEALED the same turn by
+  delegating to it — twin dissolved, never pinned. The
+  init template `exclude:` example re-keyed `heal`~=`init`
+  `115` → `120` (same pair, same FP judgment). 16 pairs
+  pinned, 0 actionable, HOLD reaffirmed. MET set unchanged
+  (same 2 TPs — new code MET-clean); `bin/`/`tool/` 0
+  pairs; viewport 1 unchanged; skip set unchanged. CRAP:
+  3/0/0, same methods (mcp/tools trio measured 0 this
+  pass).
+- Re-ratifications: 2026-11-19 — S1b (`.widget_preview`
+  default exclude): re-key `heal`~=`init` `120` → `121`
+  (same pair, same FP judgment — the init template
+  comment gained a line). 16 pairs pinned, 0 actionable,
+  HOLD reaffirmed. MET set unchanged (same 2 TPs).
 - Threshold retunes are new claims: changing 5/7/0.8/10 needs a
   fresh corpus pass meeting the flip bar — fitting to the
   ratified sample is barred (same overfitting rule as §2).

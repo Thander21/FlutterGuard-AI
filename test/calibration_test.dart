@@ -109,8 +109,20 @@ const _ratifiedSkipped = {'benchmark/vectors/TC-17_syn.bad.dart'};
 /// displaced pair dissolved; 13 pinned.
 /// R3 residue LIFE (2026-11-13): init template example re-keyed
 /// heal~=init 113 -> 115 (same pair, same FP judgment); 13 pinned.
+/// Field-fix wave (2026-11-18): ARCH growth surfaced the
+/// arch~=metric and arch~=_ArgScanner guard-idiom FPs and
+/// re-keyed the arch hub 74 -> 77; the ASYNC pre-pass surfaced
+/// the analyzeAsyncFile~=analyzeListKeyFile runner-pipeline FP;
+/// the loadExcludes~=RuleSection twin was HEALED (delegates to
+/// the shared loader); the init exclude example re-keyed
+/// heal~=init 115 -> 120; 16 pinned.
+/// S1b (2026-11-19): init template comment re-keyed
+/// heal~=init 120 -> 121 (same pair, same FP judgment); 16 pinned.
 const _ratifiedLibPairs = {
-  'lib/src/ast/arch_layer_guard.dart:74~lib/src/ast/banned_symbol_guard.dart:97',
+  'lib/src/ast/arch_layer_guard.dart:77~lib/src/ast/banned_symbol_guard.dart:97',
+  'lib/src/ast/arch_layer_guard.dart:77~lib/src/ast/metric_guard.dart:53',
+  'lib/src/ast/arch_layer_guard.dart:77~lib/src/ast/pii_guard.dart:182',
+  'lib/src/ast/async_context_guard.dart:35~lib/src/ast/list_key_guard.dart:41',
   'lib/src/ast/asset_guard.dart:30~lib/src/ast/env_guard.dart:30',
   'lib/src/ast/banned_symbol_guard.dart:73~lib/src/ast/layer_guard.dart:81',
   'lib/src/ast/banned_symbol_guard.dart:97~lib/src/ast/i18n_guard.dart:67',
@@ -121,7 +133,7 @@ const _ratifiedLibPairs = {
   'lib/src/ast/encoding_guard.dart:59~lib/src/ast/env_guard.dart:30',
   'lib/src/ast/i18n_guard.dart:67~lib/src/ast/theme_token_guard.dart:133',
   'lib/src/cli/baseline.dart:236~lib/src/cli/deps.dart:87',
-  'lib/src/cli/heal.dart:76~lib/src/cli/init.dart:115',
+  'lib/src/cli/heal.dart:76~lib/src/cli/init.dart:121',
   'lib/src/mcp/tools.dart:197~lib/src/mcp/tools.dart:219',
 };
 
