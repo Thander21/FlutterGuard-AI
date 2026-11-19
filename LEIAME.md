@@ -15,6 +15,9 @@
 > gate Tier-2 está **[ADIADO]** — endpoints não verificados,
 > Tier-1 vigente (ver `specs/system/SYS-VIEW-002-tier2-visual.md`).
 > `specs/` é normativo; `docs/` registra direção e intenção.
+> `FG-LOG-019`, `FG-I18N-021` e `FG-TST-033` são opt-in (silenciosas
+> sem a seção no `flutterguard.yaml`); a cobertura imediata é o
+> subconjunto default-on.
 
 ---
 

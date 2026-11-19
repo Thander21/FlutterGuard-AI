@@ -15,6 +15,9 @@
 > The Tier-2 visual gate is **[DEFERRED]** — endpoints unverified,
 > Tier-1 standing (see `specs/system/SYS-VIEW-002-tier2-visual.md`).
 > `specs/` is normative; `docs/` records direction and intent.
+> `FG-LOG-019`, `FG-I18N-021`, and `FG-TST-033` are opt-in (silent
+> without a `flutterguard.yaml` section), so out-of-the-box coverage
+> is the default-on subset.
 
 ---
 

@@ -445,7 +445,13 @@ In `build()` scope the same trigger hoists instead: load once in
 -    color: Color(0xFF0000),
 +    color: Theme.of(context).colorScheme.error,
    )
-```''',
+```
+
+The heal MUST route through a theme token (`Theme.of(context)
+.colorScheme.*` or the project's scheme): swapping the
+construction for a named constant (`Colors.transparent`)
+silences the detector with no semantic change and is NOT a
+compliant heal (field calibration 2026-11-18).''',
   'FG-TST-033': r'''# 2. Canonical Auto-Heal Recipe (Before / After)
 
 ```diff

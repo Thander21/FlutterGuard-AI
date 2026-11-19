@@ -63,6 +63,12 @@ SYS-CLI-001a §2.
    )
 ```
 
+The heal MUST route through a theme token (`Theme.of(context)
+.colorScheme.*` or the project's scheme): swapping the
+construction for a named constant (`Colors.transparent`)
+silences the detector with no semantic change and is NOT a
+compliant heal (field calibration 2026-11-18).
+
 # 3. Edge Cases and Non-Compliance
 
 A use is an `InstanceCreationExpression` or a
