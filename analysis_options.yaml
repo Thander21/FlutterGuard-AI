@@ -3,3 +3,15 @@
 # A noisy rule may be disabled below only with an inline reason recorded
 # as a spec amendment; per-line suppressions stay forbidden (FG-LINT-009).
 include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    # Golden eval vectors: parse-only AST fixtures, intentionally
+    # unresolvable (Flutter/bloc/riverpod imports absent from this pure-Dart
+    # package; visitors use parseString without type resolution). Matches
+    # the CI scope (`dart analyze lib bin test tool`).
+    - benchmark/**
+    # Nested Flutter package with its own pubspec (tier1_rig); analyzing it
+    # from the root resolves against the wrong package config. Validate with
+    # `flutter analyze` from viewport/ instead (SYS-VIEW-001).
+    - viewport/**
