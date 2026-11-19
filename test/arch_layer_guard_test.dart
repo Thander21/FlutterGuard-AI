@@ -22,6 +22,129 @@ void main() {
       expect(violations, isEmpty);
     });
 
+    test('carves exception classification positions (show/prefix)', () {
+      final root = Directory.systemTemp.createTempSync('arch_test.');
+      try {
+        final path = '${root.path}/form_page.dart';
+        File(path).writeAsStringSync('''
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+class CompanyFormPage extends StatefulWidget {
+  const CompanyFormPage({super.key});
+  @override
+  State<CompanyFormPage> createState() => _CompanyFormPageState();
+}
+
+class _CompanyFormPageState extends State<CompanyFormPage> {
+  Future<void> save() async {
+    try {
+      await _repo.save();
+    } on PostgrestException catch (e) {
+      _report(e);
+    } catch (e) {
+      if (e is PostgrestException) _report(e);
+    }
+  }
+  bool _isConflict(PostgrestException e) => e.code == '23505';
+}
+''');
+        expect(analyzeArchFile(path), isEmpty);
+        final prefixed = '${root.path}/login_page.dart';
+        File(prefixed).writeAsStringSync('''
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+class LoginPage extends StatelessWidget {
+  const LoginPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Text('login');
+  bool _isAuth(sb.PostgrestException e) => e.code == '401';
+}
+''');
+        expect(analyzeArchFile(prefixed), isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('still flags constructions and client-typed params', () {
+      final root = Directory.systemTemp.createTempSync('arch_test.');
+      try {
+        final path = '${root.path}/throws_page.dart';
+        File(path).writeAsStringSync('''
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+class ThrowsPage extends StatelessWidget {
+  const ThrowsPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Text('x');
+  Never boom() => throw const PostgrestException('nope');
+}
+''');
+        expect(analyzeArchFile(path).map((v) => v.line), [1]);
+        final client = '${root.path}/client_page.dart';
+        File(client).writeAsStringSync('''
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
+
+class ClientPage extends StatelessWidget {
+  const ClientPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Text('x');
+  Future<void> load(SupabaseClient c) => c.from('t').select();
+}
+''');
+        expect(analyzeArchFile(client).map((v) => v.line), [1]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('dead attributable imports name the removal', () {
+      final root = Directory.systemTemp.createTempSync('arch_test.');
+      try {
+        final path = '${root.path}/dead_page.dart';
+        File(path).writeAsStringSync('''
+import 'package:dio/dio.dart' show DioException;
+
+class DeadPage extends StatelessWidget {
+  const DeadPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Text('x');
+}
+''');
+        final violations = analyzeArchFile(path);
+        expect(violations, hasLength(1));
+        expect(violations.single.message, contains('unused import'));
+        expect(violations.single.message, contains('dio'));
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('test paths are exempt (fixture imports)', () {
+      final root = Directory.systemTemp.createTempSync('arch_test.');
+      try {
+        const body = '''
+import 'package:drift/drift.dart';
+
+class Harness extends StatelessWidget {
+  const Harness({super.key});
+  @override
+  Widget build(BuildContext context) => const Text('harness');
+}
+''';
+        final underTest = File('${root.path}/test/harness_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(body);
+        final underLib = File('${root.path}/lib/harness.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(body);
+        expect(analyzeArchFile(underTest.path), isEmpty);
+        expect(analyzeArchFile(underLib.path).map((v) => v.line), [1]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
     test('spares denylisted imports in a non-widget file', () {
       final root = Directory.systemTemp.createTempSync('arch_test.');
       try {

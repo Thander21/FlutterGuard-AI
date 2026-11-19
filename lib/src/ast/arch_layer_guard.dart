@@ -14,6 +14,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import '../util.dart';
 import 'rule_violation.dart';
 
 /// Persistence/network packages a widget file must never touch.
@@ -63,7 +64,9 @@ class ArchLayerViolation implements RuleViolation {
 }
 
 /// Analyzes [path] and returns every FG-ARCH-003 violation found.
+/// Files under `test/` are exempt (fixture imports).
 List<ArchLayerViolation> analyzeArchFile(String path) {
+  if (isTestPath(path)) return const [];
   final source = File(path).readAsStringSync();
   final result = parseString(content: source, path: path);
   final guard = ArchLayerGuard(result.lineInfo);
@@ -98,9 +101,11 @@ class ArchLayerGuard extends RecursiveAstVisitor<void> {
         out.add(
           ArchLayerViolation(
             line: _lineInfo.getLocation(node.offset).lineNumber,
-            message:
-                "UI file imports '$package'; "
-                'move data access to the data layer (repository/provider)',
+            message: _isDeadImport(node)
+                ? "UI file imports '$package' without using it; "
+                      'remove the unused import'
+                : "UI file imports '$package'; "
+                      'move data access to the data layer (repository/provider)',
           ),
         );
       }
@@ -146,16 +151,9 @@ class ArchLayerGuard extends RecursiveAstVisitor<void> {
   }
 }
 
-/// True when a denylisted [node] is referenced only in catch `on`
-/// type positions (R3 carve-out, CAL-004 Q6).
-///
-/// Only attributable shapes carve: `show`-listed names (minus `hide`)
-/// and `as` prefixes, each with at least one use and every use in an
-/// `on` head position. Bare imports stay flagged — their names are
-/// unattributable parse-only (known gap: the two field FPs). Unused
-/// names still flag (dead import, fail-closed). Exports never reach
-/// here (always flagged).
-bool _carved(ImportDirective node) {
+/// Attributable names of a denylisted import directive: `show`-listed
+/// minus `hide`, plus the `as` prefix.
+({Set<String> shown, String? prefix}) _attribution(ImportDirective node) {
   final shown = <String>{};
   final hidden = <String>{};
   for (final combinator in node.combinators) {
@@ -166,7 +164,26 @@ bool _carved(ImportDirective node) {
     }
   }
   shown.removeAll(hidden);
-  final prefix = node.prefix?.name;
+  return (shown: shown, prefix: node.prefix?.name);
+}
+
+/// True when a denylisted [node] is referenced only in carved
+/// positions (R3 carve-out, CAL-004 Q6): catch `on` heads (any
+/// name), plus `*Exception`/`*Error` names in classification
+/// positions (`is`/`as` checks, annotations — never
+/// constructions).
+///
+/// Only attributable shapes carve: `show`-listed names (minus `hide`)
+/// and `as` prefixes, each with at least one use and every use
+/// carved. Bare imports stay flagged — their names are
+/// unattributable parse-only (known gap: the two field FPs, plus
+/// bare exception-`is` and bare unused shapes confirmed field
+/// 2026-11-18). Unused names still flag (dead import, fail-closed).
+/// Exports never reach here (always flagged).
+bool _carved(ImportDirective node) {
+  final attribution = _attribution(node);
+  final shown = attribution.shown;
+  final prefix = attribution.prefix;
   if (shown.isEmpty && prefix == null) return false;
   final root = node.root;
   if (root is! CompilationUnit) return false;
@@ -175,7 +192,7 @@ bool _carved(ImportDirective node) {
   if (shown.isNotEmpty) {
     for (final name in shown) {
       final occ = uses.bare[name] ?? const <bool>[];
-      if (occ.isEmpty || occ.any((onHead) => !onHead)) return false;
+      if (occ.isEmpty || occ.any((carved) => !carved)) return false;
     }
   }
   if (prefix != null) {
@@ -183,27 +200,53 @@ bool _carved(ImportDirective node) {
       ...uses.bare[prefix] ?? const <bool>[],
       ...uses.prefixed[prefix] ?? const <bool>[],
     ];
-    if (occ.isEmpty || occ.any((onHead) => !onHead)) return false;
+    if (occ.isEmpty || occ.any((carved) => !carved)) return false;
   }
   return true;
+}
+
+/// True when an attributable import is entirely unused: every
+/// `show`-listed name and the prefix (when present) have zero
+/// occurrences. Bare imports are never dead (unattributable).
+bool _isDeadImport(ImportDirective node) {
+  final attribution = _attribution(node);
+  if (attribution.shown.isEmpty && attribution.prefix == null) {
+    return false;
+  }
+  final root = node.root;
+  if (root is! CompilationUnit) return false;
+  final uses = _NameUseCollector();
+  root.accept(uses);
+  var total = 0;
+  for (final name in attribution.shown) {
+    total += uses.bare[name]?.length ?? 0;
+  }
+  final prefix = attribution.prefix;
+  if (prefix != null) {
+    total += uses.bare[prefix]?.length ?? 0;
+    total += uses.prefixed[prefix]?.length ?? 0;
+  }
+  return total == 0;
 }
 
 /// Occurrence index of bare and prefixed names outside directives.
 ///
 /// One walk per denylisted import (rare): every [SimpleIdentifier]
 /// records whether it sits in a catch `on` head position, and every
-/// [NamedType] records its head name the same way. Both are needed:
-/// analyzer 14 models declaration/type names as [Token]s (never
-/// visited as identifiers), so the `on` type itself only surfaces
-/// through [NamedType]. Dotted types additionally record their
-/// source prefix (the import-prefix reference is not visited
+/// [NamedType] records its head name the same way, plus
+/// `*Exception`/`*Error` names in classification positions
+/// (`is`/`as` checks, annotations — never constructions). Both are
+/// needed: analyzer 14 models declaration/type names as [Token]s
+/// (never visited as identifiers), so the `on` type itself only
+/// surfaces through [NamedType]. Dotted types additionally record
+/// their source prefix (the import-prefix reference is not visited
 /// uniformly, so the prefix is read off the type source instead —
 /// consistent with the identifier walk either way).
 class _NameUseCollector extends RecursiveAstVisitor<void> {
-  /// Bare-name occurrences: name to per-occurrence on-head flags.
+  /// Bare-name occurrences: name to per-occurrence carved flags.
   final bare = <String, List<bool>>{};
 
-  /// Dotted-type prefixes: prefix to per-occurrence on-head flags.
+  /// Dotted-type prefixes: prefix to per-occurrence carved flags.
   final prefixed = <String, List<bool>>{};
 
   @override
@@ -227,21 +270,32 @@ class _NameUseCollector extends RecursiveAstVisitor<void> {
     final parent = node.parent;
     final onHead = parent is CatchClause && parent.exceptionType == node;
     final lexeme = node.name.lexeme;
-    bare.putIfAbsent(lexeme, () => []).add(onHead);
     final dotName = lexeme.lastIndexOf('.');
+    final simple = dotName >= 0 ? lexeme.substring(dotName + 1) : lexeme;
+    // Carved: on-head (any name), or an *Exception/*Error name in a
+    // classification position. Constructions stay uncarved even for
+    // exception names (`throw const E(...)` is a value use).
+    final carved =
+        onHead || (parent is! ConstructorName && _isExceptionName(simple));
+    bare.putIfAbsent(lexeme, () => []).add(carved);
     if (dotName >= 0) {
       // Qualified head (`p.E`): the unqualified name counts too, so
       // `show E` + `as p` carves `on p.E` either way the token reads.
-      bare.putIfAbsent(lexeme.substring(dotName + 1), () => []).add(onHead);
+      bare.putIfAbsent(simple, () => []).add(carved);
     }
     final head = node.toSource().split('<').first.trim();
     final dot = head.indexOf('.');
     if (dot > 0) {
-      prefixed.putIfAbsent(head.substring(0, dot), () => []).add(onHead);
+      prefixed.putIfAbsent(head.substring(0, dot), () => []).add(carved);
     }
     super.visitNamedType(node);
   }
 }
+
+/// True for exception-shaped type names (closed set): error
+/// classification, never data access.
+bool _isExceptionName(String simple) =>
+    simple.endsWith('Exception') || simple.endsWith('Error');
 
 /// True when [id] is the head name of a catch `on` type.
 ///

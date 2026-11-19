@@ -9,9 +9,9 @@ ast_nodes:
   - "ClassDeclaration[superclass='*Widget']"
   - "ImportDirective[uri='package:…']"
   - "ExportDirective[uri='package:…']"
-invariant: "A file declaring a widget class (superclass in the Widget set or ending in 'Widget') MUST NOT import or export a persistence/network package from the v0 denylist — except an import whose `show`-listed or prefixed names are referenced only in catch `on` type positions; data access MUST live behind a repository or provider in the data layer."
+invariant: "A file declaring a widget class (superclass in the Widget set or ending in 'Widget') MUST NOT import or export a persistence/network package from the v0 denylist — except an import whose `show`-listed or prefixed names are referenced only in exception-classification positions (catch `on` types, `is`/`as` checks, `*Exception`/`*Error` annotations — constructions and client-typed uses still flag); data access MUST live behind a repository or provider in the data layer."
 fp_limits:
-  - "denylisted imports referenced only in catch `on` type positions (`show`/prefixed — bare still flags)"
+  - "denylisted imports referenced only in exception-classification positions (`show`/prefixed — bare still flags)"
   - "denylisted imports in files without a widget class (data layer)"
   - "framework imports (flutter, flutter_riverpod, bloc) in widget files"
   - "relative imports of data files (not tracked in v0)"
@@ -68,19 +68,34 @@ export in a widget file is flagged at the directive line):
   [eval: unit fixture]
 - Import with `show` referenced only in `on` types: MUST NOT be
   flagged (R3 carve-out, CAL-004 Q6). [eval: unit fixture]
+- `show`-listed `*Exception`/`*Error` names used only in `on`
+  types, `is`/`as` checks, and exception-typed parameters:
+  MUST NOT be flagged (classification carve-out).
+  [eval: unit fixture]
+- Constructions (`const PostgrestException(...)`) and
+  non-exception-typed uses (`SupabaseClient` params): MUST be
+  flagged. [eval: unit fixture]
 - `show` names used in value positions (construction, calls,
   `throw`): MUST be flagged. [eval: unit fixture]
-- `show`-listed but never referenced: MUST be flagged (dead
-  import, fail-closed). [eval: unit fixture]
+- `show`-listed but never referenced: MUST be flagged with the
+  removal message (dead import, fail-closed). [eval: unit
+  fixture]
 - Prefixed import referenced only as `on p.E`: MUST NOT be
+  flagged. [eval: unit fixture]
+- Prefixed `*Exception` names in classification positions
+  (`sb.PostgrestException` parameter types): MUST NOT be
   flagged. [eval: unit fixture]
 - Prefixed import with value uses (`p.Api...`): MUST be flagged.
   [eval: unit fixture]
-- Unused prefix: MUST be flagged (dead import, fail-closed).
-  [eval: unit fixture]
+- Unused prefix: MUST be flagged with the removal message (dead
+  import, fail-closed). [eval: unit fixture]
 - Bare import referenced only in `on` types: MUST be flagged
   (KNOWN GAP — names unattributable parse-only; the two field
-  FPs stay). [eval: unit fixture]
+  FPs stay, plus bare exception-`is` and bare unused shapes
+  confirmed field 2026-11-18). [eval: unit fixture]
+- Files under `test/` directories: MUST NOT be flagged (fixture
+  imports and harness widgets are scaffolding, not the layer
+  under test). [eval: unit fixture]
 - `hide`-only imports and denylisted exports (even with `show`):
   MUST be flagged. [eval: unit fixture]
 - Superclass matched by suffix (`extends BaseWidget`): counts as a
