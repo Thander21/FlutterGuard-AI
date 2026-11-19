@@ -69,6 +69,12 @@ the filesystem.
 - Titles (`[x](target.md "t")`) and angle destinations
   (`[x](<target dir.md>)`): resolved on the path part.
   [eval: unit fixture]
+- Percent-encoded targets (`[x](my%20page.md)`): resolved after
+  decoding, like renderers do; MUST NOT be flagged when the
+  decoded path exists. [eval: unit fixture]
+- Malformed `%` sequences (`[x](100%.md)`): treated literally,
+  never throwing; MUST be flagged when nothing exists under
+  the literal spelling. [eval: unit fixture]
 - Multiple dead links on one line: one finding each (`check`
   dedups per line). [eval: unit fixture]
 - CRLF line endings: tolerated. [eval: unit fixture]

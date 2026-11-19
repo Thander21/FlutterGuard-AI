@@ -41,6 +41,21 @@ final _fence = RegExp(r'^\s*(```+|~~~+)');
 /// skips Windows drive targets, meaningless portably).
 final _remote = RegExp(r'^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)');
 
+/// True when [file] exists under [dir] as a file or directory.
+bool _exists(String dir, String file) =>
+    File('$dir/$file').existsSync() || Directory('$dir/$file').existsSync();
+
+/// Percent-decodes [file] the way renderers do (`%20` →
+/// space); malformed sequences stay literal (never throws).
+String _safeDecode(String file) {
+  if (!file.contains('%')) return file;
+  try {
+    return Uri.decodeComponent(file);
+  } on ArgumentError {
+    return file;
+  }
+}
+
 /// Analyzes [path] and returns every FG-DOC-032 violation found.
 List<DocViolation> analyzeDocFile(String path) {
   final normalized = path.replaceAll(r'\', '/');
@@ -65,8 +80,9 @@ List<DocViolation> analyzeDocFile(String path) {
       if (target.startsWith('/')) continue;
       final file = target.split('#').first;
       if (file.isEmpty) continue;
-      if (File('$dir/$file').existsSync()) continue;
-      if (Directory('$dir/$file').existsSync()) continue;
+      if (_exists(dir, file)) continue;
+      final decoded = _safeDecode(file);
+      if (decoded != file && _exists(dir, decoded)) continue;
       violations.add(
         DocViolation(
           line: i + 1,

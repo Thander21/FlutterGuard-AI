@@ -45,6 +45,22 @@ void main() {
       }
     });
 
+    test('resolves percent-encoded targets after decoding', () {
+      final root = Directory.systemTemp.createTempSync('doc_test.');
+      try {
+        File('${root.path}/my page.md').writeAsStringSync('# spaced\n');
+        File('${root.path}/guide.md').writeAsStringSync(
+          '[a](my%20page.md)\n[b](gone%20page.md)\n[c](100%.md)\n',
+        );
+        final violations = analyzeDocFile('${root.path}/guide.md');
+        expect(violations.map((v) => v.line), [2, 3]);
+        expect(violations[0].message, contains('gone%20page.md'));
+        expect(violations[1].message, contains('100%.md'));
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
     test('tolerates CRLF', () {
       final root = Directory.systemTemp.createTempSync('doc_test.');
       try {
