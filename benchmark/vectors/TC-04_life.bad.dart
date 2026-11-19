@@ -60,8 +60,8 @@ class _OwnedSearchState extends State<SearchWidget> {
   }
 }
 
-// A release helper no entry point calls is not a release (K2:
-// update_service.dart:51 shape).
+// A release helper no entry point calls is not a release (K2;
+// stem-named entries pair — this helper keeps a non-entry name).
 class UpdateChecker {
   Timer? _periodicTimer;
 
@@ -69,7 +69,7 @@ class UpdateChecker {
     _periodicTimer = Timer.periodic(Duration(hours: 1), (_) {});
   }
 
-  void stopPeriodicCheck() {
+  void _stopTimer() {
     _periodicTimer?.cancel();
   }
 }

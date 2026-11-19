@@ -11,7 +11,7 @@ ast_nodes:
   - "MethodInvocation[name='cancel'|'dispose'|'close'|'addListener'|'removeListener'|'onDispose']"
   - "CascadeExpression"
   - "ConstructorDeclaration"
-invariant: "Every self-instantiated class field holding a releasable resource (subscription, timer, controller, focus node, or listener registration) MUST have its matching release call in a release method of the same class. A 'ref.onDispose(...)' registration counts as a release: closures run with dispose semantics, and 'resource.dispose'/'.cancel'/'.close' tear-offs release the receiver. Constructor-received fields, and fields assigned only from an enclosing function or closure parameter, are borrowed, never checked. Release entry points are 'dispose' always, plus 'close'/'stop'/'cancel'/'destroy' outside 'State'/'Notifier' subclasses; a same-class method called from an entry point or from a 'ref.onDispose' closure (directly, or one more level indirectly) is a release method too. Configured `releasers:` names act both as release verbs and, outside `State`/`Notifier` subclasses, as entry points."
+invariant: "Every self-instantiated class field holding a releasable resource (subscription, timer, controller, focus node, or listener registration) MUST have its matching release call in a release method of the same class. A 'ref.onDispose(...)' registration counts as a release: closures run with dispose semantics, and 'resource.dispose'/'.cancel'/'.close' tear-offs release the receiver. Constructor-received fields, and fields assigned only from an enclosing function or closure parameter, are borrowed, never checked. Release entry points are 'dispose' always (exact), plus 'close'/'stop'/'cancel'/'destroy' stems (exact or uppercase-remainder) outside 'State'/'Notifier' subclasses; a same-class method called from an entry point or from a 'ref.onDispose' closure (directly, or one more level indirectly) is a release method too. Configured `releasers:` names act both as release verbs and, outside `State`/`Notifier` subclasses, as entry points."
 fp_limits:
   - "Riverpod onDispose-registered cleanup (counts as released)"
   - "resources released only in deactivate() (dispose-only rule)"
@@ -20,7 +20,7 @@ fp_limits:
   - "addListener/removeListener pairing is name-based; anonymous closures unevaluated"
   - "constructor-received fields (borrowed, never self-instantiated)"
   - "`close()` releases (joins cancel/dispose everywhere)"
-  - "releases in close()/stop()/cancel()/destroy() of non-State/Notifier classes"
+  - "releases in close*/stop*/cancel*/destroy* entries of non-State/Notifier classes"
   - "releases in same-class helpers reached from a release entry point or onDispose closure (2 levels)"
   - "fields assigned only from a function/closure parameter (borrowed)"
   - "releases through a local alias of the field (`final sub = _sub; sub.cancel()`)"
@@ -129,8 +129,12 @@ A `f.close()` call counts as a release for every row
   still flag: only proven constructor-received is borrowed
   (fail-closed). [eval: unit fixture]
 - Outside `State`/`Notifier` subclasses, releases in methods
-  named `close`/`stop`/`cancel` count like `dispose()`.
+  named `close`/`stop`/`cancel`/`destroy` or a stem extension
+  (`stopPeriodicCheck`) count like `dispose()`.
   [eval: TC-04.good]
+- Lowercase-remainder names (`stopwatch`) and stem-named
+  methods in `State` subclasses: still flag (fail-closed).
+  [eval: unit fixture]
 - `State` subclasses keep the dispose-only rule: releases
   only in `close()` still flag. [eval: unit fixture]
 - Fields assigned only from an enclosing function or closure
@@ -143,7 +147,7 @@ A `f.close()` call counts as a release for every row
   `dispose`, the extended set incl. `destroy`, or a
   `ref.onDispose` closure/tear-off — is a release method,
   and so is a method it calls (one more level). Deeper chains
-  and helpers no entry point calls (`stopPeriodicCheck()`
+  and helpers no entry point calls (`_releaseTimers()`
   never invoked in-class) still flag (K2). [eval: TC-04.good,
   TC-04.bad, unit fixture]
 - A local alias of a field (`final sub = _sub; sub?.cancel()`)

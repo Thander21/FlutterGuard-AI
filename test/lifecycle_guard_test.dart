@@ -37,6 +37,69 @@ void main() {
       expect(violations, isEmpty);
     });
 
+    test('pairs service timers released in stop-prefixed entries', () {
+      final root = Directory.systemTemp.createTempSync('life_test.');
+      try {
+        final path = '${root.path}/service.dart';
+        File(path).writeAsStringSync('''
+class UpdateService {
+  Timer? _initialCheckTimer;
+  Timer? _periodicCheckTimer;
+  void stopPeriodicCheck() {
+    _initialCheckTimer?.cancel();
+    _periodicCheckTimer?.cancel();
+  }
+}
+''');
+        expect(analyzeLifecycleFile(path), isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('stem entries stay narrow (fail-closed)', () {
+      final root = Directory.systemTemp.createTempSync('life_test.');
+      try {
+        final path = '${root.path}/boundary.dart';
+        File(path).writeAsStringSync('''
+class Svc {
+  Timer? _t;
+  void stopwatch() {
+    _t?.cancel();
+  }
+}
+class Panel extends State<Widget> {
+  Timer? _u;
+  void stopPolling() {
+    _u?.cancel();
+  }
+}
+''');
+        final violations = analyzeLifecycleFile(path);
+        expect(violations.map((v) => v.line), [2, 8]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('unreleased message names the release entries', () {
+      final root = Directory.systemTemp.createTempSync('life_test.');
+      try {
+        final path = '${root.path}/leak.dart';
+        File(path).writeAsStringSync('''
+class Svc {
+  Timer? _t;
+}
+''');
+        final violations = analyzeLifecycleFile(path);
+        expect(violations, hasLength(1));
+        expect(violations.single.message, contains('release method'));
+        expect(violations.single.message, contains('dispose'));
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
     test('close() calls release tracked fields (R2-3)', () {
       final root = Directory.systemTemp.createTempSync('life_test.');
       try {
@@ -306,7 +369,7 @@ class Updater {
   void startPeriodicCheck() {
     _periodic = Timer.periodic(period, (_) {});
   }
-  void stopPeriodicCheck() {
+  void _stopTimer() {
     _periodic?.cancel();
   }
 }

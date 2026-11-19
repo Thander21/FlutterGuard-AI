@@ -196,7 +196,9 @@ class LifecycleGuard extends RecursiveAstVisitor<void> {
         violations.add(
           LifecycleViolation(
             line: field.line,
-            message: '$type field ${field.name} is never released in dispose()',
+            message:
+                '$type field ${field.name} is never released in a '
+                'release method (dispose/close/stop/cancel/destroy)',
           ),
         );
       }
@@ -207,8 +209,9 @@ class LifecycleGuard extends RecursiveAstVisitor<void> {
           LifecycleViolation(
             line: add.line,
             message:
-                'addListener on ${add.receiver} '
-                'has no paired removeListener in dispose()',
+                'addListener on ${add.receiver} has no paired '
+                'removeListener in a release method '
+                '(dispose/close/stop/cancel/destroy)',
           ),
         );
       }
@@ -455,18 +458,34 @@ bool _isNotifierLike(NamedType? superclass) {
   return names.contains(superclass.name.lexeme);
 }
 
-/// True for a release entry point: `dispose` always, plus
-/// `close`/`stop`/`cancel`/`destroy` and configured `releasers:`
-/// names outside State/Notifier.
+/// True for a release entry point: `dispose` always (exact —
+/// State discipline needs the override), plus `close`/`stop`/
+/// `cancel`/`destroy` stems and configured `releasers:` names
+/// outside State/Notifier. A stem matches exactly or with an
+/// uppercase remainder (`stopPeriodicCheck`), so `stopwatch`
+/// stays measured.
 bool _isReleaseMethod(
   String name,
   bool extended, [
   Set<String> extra = const {},
 ]) {
   if (name == 'dispose') return true;
-  const extendedNames = {'close', 'stop', 'cancel', 'destroy'};
-  return extended && (extendedNames.contains(name) || extra.contains(name));
+  if (!extended) return false;
+  if (extra.contains(name)) return true;
+  const stems = {'close', 'stop', 'cancel', 'destroy'};
+  for (final stem in stems) {
+    if (name == stem) return true;
+    if (name.startsWith(stem) && _isUpperStart(name.substring(stem.length))) {
+      return true;
+    }
+  }
+  return false;
 }
+
+/// True when [rest] opens with an uppercase letter (camel-case
+/// boundary for stem matching).
+bool _isUpperStart(String rest) =>
+    rest.isNotEmpty && rest.codeUnitAt(0) >= 0x41 && rest.codeUnitAt(0) <= 0x5A;
 
 /// Instance methods of [node] in which releases count: the release
 /// entry points ([_isReleaseMethod]), the same-class methods they
