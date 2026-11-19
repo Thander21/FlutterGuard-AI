@@ -14,6 +14,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import '../util.dart';
 import 'rule_violation.dart';
 
 /// A single FG-ASYNC-002 violation.
@@ -32,10 +33,15 @@ class AsyncContextViolation implements RuleViolation {
 }
 
 /// Analyzes [path] and returns every FG-ASYNC-002 violation found.
+/// Files under `test/` are exempt (pumped harnesses).
 List<AsyncContextViolation> analyzeAsyncFile(String path) {
+  if (isTestPath(path)) return const [];
   final source = File(path).readAsStringSync();
   final result = parseString(content: source, path: path);
-  final guard = AsyncContextGuard(result.lineInfo);
+  final guard = AsyncContextGuard(
+    result.lineInfo,
+    _guardedCallees(result.unit),
+  );
   result.unit.accept(guard);
   final seen = <String>{};
   final unique = guard.violations
@@ -62,9 +68,14 @@ List<AsyncContextViolation> analyzeAsyncFile(String path) {
 /// passes, as do foreign `x.context` properties (`this`/`super`
 /// receivers still count).
 class AsyncContextGuard extends RecursiveAstVisitor<void> {
-  AsyncContextGuard(this._lineInfo);
+  AsyncContextGuard(this._lineInfo, [this._guardedCallees = const {}]);
 
   final LineInfo _lineInfo;
+
+  /// Same-file sync callees that open with a mounted early-return
+  /// (`Class.method` keys, bare names for top-level functions):
+  /// closures passed straight to them run mounted.
+  final Set<String> _guardedCallees;
   final List<AsyncContextViolation> violations = [];
 
   @override
@@ -126,13 +137,18 @@ class AsyncContextGuard extends RecursiveAstVisitor<void> {
   }
 
   /// Flags [node]'s sinks when [armed], then scans its closures
-  /// with [closureArmed].
+  /// with [closureArmed] — except closures handed straight to a
+  /// guarded sync callee, which start disarmed (their own awaits
+  /// still re-arm them).
   void _scanFlat(AstNode node, bool armed, bool closureArmed) {
     if (armed) {
       _flagSinks(node);
     }
-    for (final body in _closureBodies(node)) {
-      _scanClosureBody(body, closureArmed);
+    for (final closure in _topClosures(node)) {
+      final entry = _isGuardedCallback(closure, _guardedCallees)
+          ? false
+          : closureArmed;
+      _scanClosureBody(closure.body, entry);
     }
   }
 
@@ -537,18 +553,86 @@ bool _isBuildContextType(TypeAnnotation? type) {
 
 /// Top-level closure bodies inside [node] (nested closures inherit
 /// from their own body scan instead).
-List<FunctionBody> _closureBodies(AstNode node) {
+List<FunctionExpression> _topClosures(AstNode node) {
   final collector = _TopClosureCollector();
   node.accept(collector);
-  return collector.bodies;
+  return collector.closures;
 }
 
 class _TopClosureCollector extends RecursiveAstVisitor<void> {
-  final List<FunctionBody> bodies = [];
+  final List<FunctionExpression> closures = [];
 
   @override
   void visitFunctionExpression(FunctionExpression node) {
-    bodies.add(node.body);
+    closures.add(node);
     // Do not descend: nested closures are scanned from their own body.
   }
+}
+
+/// Same-file sync callees that open with a mounted early-return:
+/// `Class.method` keys for methods, bare names for top-level
+/// functions. A sync callee cannot cross a gap between its guard
+/// and a closure invocation, so direct closure arguments run
+/// mounted (deferred invocations inside it are the known hole).
+Set<String> _guardedCallees(CompilationUnit unit) {
+  final names = <String>{};
+  for (final declaration in unit.declarations) {
+    if (declaration is FunctionDeclaration) {
+      if (_isGuardedSyncBody(declaration.functionExpression.body)) {
+        names.add(declaration.name.lexeme);
+      }
+    } else if (declaration is ClassDeclaration) {
+      final owner = declaration.namePart.typeName.lexeme;
+      for (final member in declaration.body.members) {
+        if (member is MethodDeclaration && _isGuardedSyncBody(member.body)) {
+          names.add('$owner.${member.name.lexeme}');
+        }
+      }
+    }
+  }
+  return names;
+}
+
+/// True for a plain-sync block body (no `async`/`async*`/`sync*`
+/// keyword — any suspension could cross a gap) whose first
+/// statement is a mounted early-return guard.
+bool _isGuardedSyncBody(FunctionBody body) {
+  if (body is! BlockFunctionBody || body.keyword != null) {
+    return false;
+  }
+  final statements = body.block.statements;
+  if (statements.isEmpty) return false;
+  return _isEarlyReturnGuard(_unlabeled(statements.first));
+}
+
+/// True when [closure] is a direct argument of an unqualified (or
+/// `this`-qualified) call to a guarded callee declared in the same
+/// scope: methods resolve against the enclosing class, top-level
+/// calls against bare function names.
+bool _isGuardedCallback(FunctionExpression closure, Set<String> guarded) {
+  if (guarded.isEmpty) return false;
+  AstNode? arg = closure.parent;
+  if (arg is NamedArgument) arg = arg.parent;
+  if (arg is! ArgumentList) return false;
+  final invocation = arg.parent;
+  if (invocation is! MethodInvocation) return false;
+  final target = invocation.target;
+  if (target != null && target is! ThisExpression) return false;
+  final owner = _enclosingClassName(closure);
+  final key = owner == null
+      ? invocation.methodName.name
+      : '$owner.${invocation.methodName.name}';
+  return guarded.contains(key);
+}
+
+/// Name of the class enclosing [node], or null at top level.
+String? _enclosingClassName(AstNode node) {
+  AstNode? scope = node.parent;
+  while (scope != null) {
+    if (scope is ClassDeclaration) {
+      return scope.namePart.typeName.lexeme;
+    }
+    scope = scope.parent;
+  }
+  return null;
 }

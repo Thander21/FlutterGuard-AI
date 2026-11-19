@@ -162,6 +162,19 @@ awaits; branch bodies are scanned by threading the armed state through
   disarms the closure body. [eval: TC-06.good]
 - A closure with no inner guard still flags its deferred uses.
   [eval: unit fixture]
+- A closure passed straight (positional or named) to a same-file
+  sync callee whose body opens with a mounted early-return: MUST
+  NOT be flagged — the callee invokes it mounted (methods
+  resolve against the enclosing class, top-level calls against
+  bare function names). [eval: unit fixture]
+- Async callees, guards past the first statement, qualified
+  targets, cross-class same-name callees, and direct (non-closure)
+  sinks in the same statement: MUST be flagged (fail-closed).
+  [eval: unit fixture]
+- A guarded callee that defers the closure past its own return
+  (`addPostFrameCallback`): still suppressed (accepted hole —
+  deliberate deferral inside a guarded sync method).
+  [unevaluated]
 - `async*` generators: out of scope for v0. [unevaluated]
 - A method literally named `context`: never a sink. [unevaluated]
 - `foo.mounted` on any receiver counts as a guard (possible false
@@ -172,6 +185,9 @@ awaits; branch bodies are scanned by threading the armed state through
   [eval: unit fixture]
 - Ternary guards, `mounted == false`, and guards stored in locals:
   out of scope for v0 (still flag, fail-closed). [unevaluated]
+- Files under `test/` directories: MUST NOT be flagged (pumped
+  harnesses control the widget lifecycle; the mounted hazard is
+  theoretical there). [eval: unit fixture]
 
 `insert_before_invocation` injects `if (!context.mounted) return;` above
 the violation line: a single-line guard insert, fast-path mechanical per

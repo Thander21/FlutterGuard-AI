@@ -57,6 +57,130 @@ Future<void> confirm(BuildContext context) async {
       }
     });
 
+    test('spares closures passed to a guarded sync callee', () {
+      final root = Directory.systemTemp.createTempSync('async_test.');
+      try {
+        final path = '${root.path}/guarded.dart';
+        File(path).writeAsStringSync('''
+class P extends State<W> {
+  Future<void> save(BuildContext context) async {
+    final r = await _repo.save();
+    _notify(ok: () => S.of(context)!.done, fail: () => S.of(context)!.fail);
+    _run(() => S.of(context)!.pos);
+  }
+  void _notify({required String Function() ok, required String Function() fail}) {
+    if (!mounted) return;
+    _show(ok());
+  }
+  void _run(String Function() f) {
+    if (!context.mounted) return;
+    _show(f());
+  }
+}
+Future<void> caller(BuildContext context) async {
+  await _work();
+  report(() => S.of(context)!.x);
+}
+void report(String Function() f) {
+  if (!context.mounted) return;
+  log(f());
+}
+''');
+        expect(analyzeAsyncFile(path), isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('still flags guarded-callee lookalikes (fail-closed)', () {
+      final root = Directory.systemTemp.createTempSync('async_test.');
+      try {
+        final path = '${root.path}/lookalike.dart';
+        File(path).writeAsStringSync('''
+class P extends State<W> {
+  Future<void> a(BuildContext context) async {
+    await _work();
+    _asyncCallee(() => S.of(context)!.x);
+  }
+  Future<void> _asyncCallee(String Function() f) async {
+    if (!mounted) return;
+    f();
+  }
+  Future<void> b(BuildContext context) async {
+    await _work();
+    _lateGuard(() => S.of(context)!.x);
+  }
+  void _lateGuard(String Function() f) {
+    log('enter');
+    if (!mounted) return;
+    f();
+  }
+  Future<void> c(BuildContext context) async {
+    await _work();
+    other.guarded(() => S.of(context)!.x);
+  }
+  void guarded(String Function() f) {
+    if (!mounted) return;
+    f();
+  }
+  Future<void> d(BuildContext context) async {
+    await _work();
+    _direct(context);
+  }
+  void _direct(BuildContext c) {
+    if (!mounted) return;
+  }
+}
+class Q extends State<W> {
+  Future<void> e(BuildContext context) async {
+    await _work();
+    _notify(() => S.of(context)!.x);
+  }
+}
+class R extends State<W> {
+  void _notify(String Function() f) {
+    if (!mounted) return;
+    f();
+  }
+}
+''');
+        final violations = analyzeAsyncFile(path);
+        expect(violations.map((v) => v.line), [4, 12, 21, 29, 38]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('test paths are exempt (pumped harnesses)', () {
+      final root = Directory.systemTemp.createTempSync('async_test.');
+      try {
+        const body = '''
+class Harness extends StatefulWidget {
+  const Harness({super.key});
+  @override
+  State<Harness> createState() => _HarnessState();
+}
+class _HarnessState extends State<Harness> {
+  var _paid = false;
+  Future<void> pay() async {
+    await _channel.ready();
+    setState(() => _paid = true);
+  }
+}
+''';
+        final underTest = File('${root.path}/test/harness_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(body);
+        final underLib = File('${root.path}/lib/harness.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(body);
+        expect(analyzeAsyncFile(underTest.path), isEmpty);
+        expect(analyzeAsyncFile(underLib.path).map((v) => v.line), [10]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
     test('nested closure awaits never arm the outer body', () {
       final root = Directory.systemTemp.createTempSync('async_test.');
       try {
