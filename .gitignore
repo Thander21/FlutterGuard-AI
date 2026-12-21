@@ -7,3 +7,8 @@ build/
 # Anchored to root: test rigs may carry committed `fixtures/` dirs below.
 /fixtures/
 /.flutterguard/
+# Private field reports about the PDV D+ target: local only, never published.
+/docs/calibration-erp-pdv-*.md
+/docs/pilots/PROMPT_pdv_*.md
+/docs/pilots/RELATORIO_FlutterGuard_*.md
+/docs/pilots/REPORT_FlutterGuard_R3residue_repilot.md
