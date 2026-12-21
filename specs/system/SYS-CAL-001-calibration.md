@@ -802,6 +802,18 @@ SYS-TELE-001 first (canon rule §4).
   retune needs judged samples at the candidate budget, not
   these raw counts. Full run: `docs/
   calibration-erp-pdv-2026-11-18.md`.
+- Field pilot-4 (2026-11-20 — ERP PDV D+ re-run @25bc5ccc,
+  worktree, committed files only): MET depth/params counts as
+  retune input (same precedent — recorded here, NOT joined to
+  the corpus). Depth flags: 6:677 / 7:463 / 8:308 / 9:135 /
+  10:71 / 11:22 / 12:16 / 13:7 / 14:1 / 15:3 / 16:2 (1705
+  total); params flags: 49. What-if budgets: 6 keeps 1,028;
+  7 keeps 565; 8 keeps 257. Owning-team position (F-037):
+  depth-6 is NOISE on Flutter trees — retune to budget 8 or
+  count control-flow nesting only (if/for/switch/closures,
+  not widget constructors). HOLD reaffirmed (position
+  recorded, no threshold change before the §5 retune).
+  Full run: `docs/calibration-erp-pdv-2026-11-20.md`.
 - Re-ratifications: 2026-11-18 — field-fix wave (S1/S2/S4-S9,
   this turn): the ARCH carve-out growth surfaced two
   guard-idiom FPs (`ArchLayerGuard`~=`MetricGuard` @0.805
@@ -831,6 +843,24 @@ SYS-TELE-001 first (canon rule §4).
   (same pair, same FP judgment — the init template
   comment gained a line). 16 pairs pinned, 0 actionable,
   HOLD reaffirmed. MET set unchanged (same 2 TPs).
+- Re-ratifications: 2026-11-20 — PDV response wave
+  (F-029–F-035, this turn): the LAY-035 split first
+  surfaced 4 shape-switch twins (new guard vs FG-LAY-004
+  plus one self-twin), judged TP (shared decode/descent
+  vocabulary) and HEALED the same turn via the new
+  `widget_shape.dart` module (one decode switch, one
+  named-arg scan — twins dissolved, never pinned). The
+  waive-token filter re-keyed `i18n`~=`theme` `133` →
+  `168` (same pair, same FP judgment) and surfaced
+  `list_key:41`~=`theme:118`, judged FP (analyze-entry
+  skeleton — same deliberate per-rule family as the
+  pinned arch/metric/banned/pii hub pairs; extraction
+  across rule cores forced, not actionable). The ENV
+  `.dart` dispatch dissolved `encoding:59`~=`env:30`
+  and `asset:30`~=`env:30` (entry reshaped past the
+  twin bar, both gone — dropped, not re-pinned).
+  15 pairs pinned, 0 actionable, HOLD reaffirmed. MET
+  set unchanged (same 2 TPs — new code MET-clean).
 - Threshold retunes are new claims: changing 5/7/0.8/10 needs a
   fresh corpus pass meeting the flip bar — fitting to the
   ratified sample is barred (same overfitting rule as §2).
