@@ -13,6 +13,7 @@ import '../ast/bloc_emit_guard.dart';
 import '../ast/complexity_guard.dart';
 import '../ast/context_scope_guard.dart';
 import '../ast/print_logger_guard.dart';
+import '../ast/printing_layout_guard.dart';
 import '../ast/controller_build_guard.dart';
 import '../ast/doc_guard.dart';
 import '../ast/encoding_guard.dart';
@@ -116,6 +117,12 @@ final ruleAnalyzers = <RuleAnalyzer>[
     id: 'FG-LAY-004',
     spec: 'specs/TS-07-list-viewport-guard.md',
     analyze: analyzeListViewportFile,
+  ),
+  RuleAnalyzer(
+    id: 'FG-LAY-035',
+    spec: 'specs/TS-35-printing-layout-guard.md',
+    analyze: analyzePrintingLayoutFile,
+    severity: 'warning',
   ),
   RuleAnalyzer(
     id: 'FG-ST-005',

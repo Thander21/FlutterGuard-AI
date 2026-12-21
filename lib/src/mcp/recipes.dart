@@ -256,6 +256,18 @@ Text in Row — wrap the copy (v4):
      ],
    )
 ```''',
+  'FG-LAY-035': r'''# 2. Canonical Auto-Heal Recipe (Before / After)
+
+```diff
+   pw.Row(
+     children: [
+-      pw.Text('${item.qty} x ${item.price}'),
++      pw.Expanded(
++        child: pw.Text('${item.qty} x ${item.price}'),
++      ),
+     ],
+   )
+```''',
   'FG-LIFE-001': r'''# 2. Canonical Auto-Heal Recipe (Before / After)
 
 ```diff
@@ -509,6 +521,7 @@ const canonicalRecipeSpecs = <String, String>{
   'FG-IMP-015': 'specs/TS-15-import-guard.md',
   'FG-KEY-001r': 'specs/TS-12-list-key-guard.md',
   'FG-LAY-004': 'specs/TS-07-list-viewport-guard.md',
+  'FG-LAY-035': 'specs/TS-35-printing-layout-guard.md',
   'FG-LIFE-001': 'specs/TS-04-life-symmetry-guard.md',
   'FG-LINT-009': 'specs/TS-11-lint-suppression-guard.md',
   'FG-LOG-019': 'specs/TS-19-print-logger-guard.md',

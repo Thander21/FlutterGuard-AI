@@ -16,6 +16,7 @@ ast_nodes:
   - "InstanceCreationExpression[type='Text'] / Text.rich"
 invariant: "A ListView, GridView, or CustomScrollView creation MUST NOT appear in a Column's or Row's 'children' list, either directly or through transparent wrappers (Padding/Center/Align, transitively); in Column, 'shrinkWrap: true' on the scrollable exempts (Row-axis ignores shrinkWrap — probed). A Text creation (default or .rich) MUST NOT appear in a Row's 'children' list, either directly or through transparent wrappers — no argument exempts (overflow/softWrap/maxLines still stripe — probed). An unbounded child MUST be wrapped in Expanded/Flexible or given a bounded height/width."
 fp_limits:
+  - "same-prefix <P>.Text in <P>.Row pairs (owned by FG-LAY-035 — package:printing layouts)"
   - "Scrollables wrapped in Expanded/Flexible/SizedBox (never descended into)"
   - "Scrollable(shrinkWrap: true) in Column (direct or through transparent wrappers)"
   - "Scrollables outside any Column/Row children list"
@@ -248,6 +249,12 @@ clean and nested flexes are judged independently.
   `Row`: MUST NOT be flagged. [eval: unit fixture]
 - Prefixed forms (`widgets.Text`, `widgets.Text.rich`):
   matched by simple name. [eval: unit fixture]
+- Same-prefix pairs (`pw.Text` in `pw.Row`, any shared
+  prefix): MUST NOT be flagged here — owned by FG-LAY-035
+  (split 2026-11-20, F-035; the PDF overflow model differs).
+  [eval: unit fixture]
+- Mixed-prefix pairs (`a.Text` in `b.Row`): matched by
+  simple name (this rule). [eval: unit fixture]
 - `RichText` / `SelectableText` in `Row`: out of scope v0
   (one-line follow-ups on the same theorem), NOT flagged.
   [unevaluated]

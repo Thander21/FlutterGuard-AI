@@ -20,6 +20,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
 import 'rule_violation.dart';
+import 'widget_shape.dart';
 
 /// Flex containers whose `children` are judged.
 const _flexNames = <String>{'Column', 'Row'};
@@ -83,11 +84,19 @@ class ListViewportGuard extends RecursiveAstVisitor<void> {
   /// widget creations are opaque), so no scan overlaps another.
   bool _inRow = false;
 
+  /// Prefix of the flex under scan (null when bare). Same
+  /// field-safety argument as [_inRow].
+  String? _rowPrefix;
+
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final name = _simpleName(node.constructorName.type.toSource());
-    if (_flexNames.contains(name)) {
-      _checkChildren(node.argumentList, isRow: name == 'Row');
+    final split = splitPrefixedCreation(node.constructorName.type.toSource());
+    if (_flexNames.contains(split.$2)) {
+      _checkChildren(
+        node.argumentList,
+        isRow: split.$2 == 'Row',
+        rowPrefix: split.$1,
+      );
     }
     super.visitInstanceCreationExpression(node);
   }
@@ -97,18 +106,28 @@ class ListViewportGuard extends RecursiveAstVisitor<void> {
     final target = node.target;
     if ((target == null || target is SimpleIdentifier) &&
         _flexNames.contains(node.methodName.name)) {
-      _checkChildren(node.argumentList, isRow: node.methodName.name == 'Row');
+      _checkChildren(
+        node.argumentList,
+        isRow: node.methodName.name == 'Row',
+        rowPrefix: target is SimpleIdentifier ? target.name : null,
+      );
     }
     super.visitMethodInvocation(node);
   }
 
-  void _checkChildren(ArgumentList arguments, {required bool isRow}) {
+  void _checkChildren(
+    ArgumentList arguments, {
+    required bool isRow,
+    required String? rowPrefix,
+  }) {
     _inRow = isRow;
+    _rowPrefix = rowPrefix;
     for (final argument in arguments.arguments) {
       if (argument is NamedArgument && argument.name.lexeme == 'children') {
         _scanCollectionValue(argument.argumentExpression);
       }
     }
+    _rowPrefix = null;
   }
 
   void _scanCollectionValue(Expression value) {
@@ -149,13 +168,35 @@ class ListViewportGuard extends RecursiveAstVisitor<void> {
     if (!_inRow) return;
     final text = _textName(descended.target);
     if (text == null) return;
+    if (_ownedByPrinting(descended)) return;
     _flag(descended, text);
+  }
+
+  /// True when the flagged Text pair belongs to FG-LAY-035: the
+  /// row, every transparent wrapper, and the Text all carry the
+  /// same non-null prefix (F-035 split — the PDF overflow model
+  /// differs, so the pair flags once, as a warning, over there).
+  bool _ownedByPrinting(
+    ({Expression target, List<String> chain, List<Expression> wrappers})
+    descended,
+  ) {
+    final row = _rowPrefix;
+    if (row == null) return false;
+    final prefixes = <String?>[
+      for (final wrapper in descended.wrappers) creationPrefixOf(wrapper),
+      creationPrefixOf(descended.target),
+    ];
+    return prefixes.every((prefix) => prefix == row);
   }
 
   /// Records one unbounded-child finding (scrollable or Text).
   /// Shared emit: one definition serves both paths so the
   /// message block never twins (SYS-DRY-001).
-  void _flag(({Expression target, List<String> chain}) descended, String name) {
+  void _flag(
+    ({Expression target, List<String> chain, List<Expression> wrappers})
+    descended,
+    String name,
+  ) {
     final axis = _inRow
         ? 'Row() has unbounded width'
         : 'Column() has unbounded height';
@@ -172,13 +213,13 @@ class ListViewportGuard extends RecursiveAstVisitor<void> {
 }
 
 /// Descends [widget] transitively through transparent wrappers into
-/// `child`, recording the wrapper chain. Stops at the first
-/// non-transparent creation (judged as a scrollable or ignored) or
-/// when `child:` is absent.
-({Expression target, List<String> chain}) _descendTransparent(
-  Expression widget,
-) {
+/// `child`, recording the wrapper chain and nodes. Stops at the
+/// first non-transparent creation (judged as a scrollable or
+/// ignored) or when `child:` is absent.
+({Expression target, List<String> chain, List<Expression> wrappers})
+_descendTransparent(Expression widget) {
   final chain = <String>[];
+  final wrappers = <Expression>[];
   var target = widget;
   while (true) {
     final wrapper = _transparentName(target);
@@ -186,9 +227,10 @@ class ListViewportGuard extends RecursiveAstVisitor<void> {
     final child = _childArgument(target);
     if (child == null) break;
     chain.add(wrapper);
+    wrappers.add(target);
     target = child;
   }
-  return (target: target, chain: chain);
+  return (target: target, chain: chain, wrappers: wrappers);
 }
 
 /// Transparent wrapper created by [widget], or null when it creates
@@ -215,29 +257,9 @@ String? _transparentName(Expression widget) {
 }
 
 /// Value of the wrapper's `child:` argument, or null when absent.
+/// Shared scan with FG-LAY-035 (SYS-DRY-001: no twin scans).
 Expression? _childArgument(Expression widget) =>
-    _namedArgumentValue(widget, 'child');
-
-/// Value of the `[name]:` argument of [widget], or null when absent.
-/// First match wins (duplicate named args don't compile).
-/// Shared scan: one definition serves every named-arg lookup so the
-/// per-arg helpers stay one-liners (SYS-DRY-001: no twin scans).
-Expression? _namedArgumentValue(Expression widget, String name) {
-  final ArgumentList arguments;
-  if (widget is InstanceCreationExpression) {
-    arguments = widget.argumentList;
-  } else if (widget is MethodInvocation) {
-    arguments = widget.argumentList;
-  } else {
-    return null;
-  }
-  for (final argument in arguments.arguments) {
-    if (argument is NamedArgument && argument.name.lexeme == name) {
-      return argument.argumentExpression;
-    }
-  }
-  return null;
-}
+    namedArgumentValueOf(widget, 'child');
 
 /// Scrollable widget created by [widget], or null when it creates
 /// none. Covers explicit creations, bare calls, named constructors
@@ -333,7 +355,7 @@ String? _textName(Expression widget) {
 
 /// True when the scrollable [widget] sets `shrinkWrap: true`.
 bool _hasShrinkWrapTrue(Expression widget) {
-  final value = _namedArgumentValue(widget, 'shrinkWrap');
+  final value = namedArgumentValueOf(widget, 'shrinkWrap');
   return value is BooleanLiteral && value.value;
 }
 

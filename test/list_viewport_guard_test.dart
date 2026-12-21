@@ -287,5 +287,41 @@ Widget build(BuildContext context) {
         root.deleteSync(recursive: true);
       }
     });
+
+    test('defers same-prefix pairs to FG-LAY-035 (F-035)', () {
+      final root = Directory.systemTemp.createTempSync('lay_test.');
+      try {
+        final path = '${root.path}/carve.dart';
+        File(path).writeAsStringSync('''
+Object build() {
+  final owned = pw.Row(children: [pw.Text('v')]);
+  final wrapped = pw.Row(
+    children: [pw.Padding(padding: 4, child: pw.Text('v'))],
+  );
+  return [owned, wrapped];
+}
+''');
+        expect(analyzeListViewportFile(path), isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('keeps mixed-prefix pairs under simple-name matching (F-035)', () {
+      final root = Directory.systemTemp.createTempSync('lay_test.');
+      try {
+        final path = '${root.path}/mixed.dart';
+        File(path).writeAsStringSync('''
+Object build() {
+  final mixed = a.Row(children: [b.Text('v')]);
+  return mixed;
+}
+''');
+        final violations = analyzeListViewportFile(path);
+        expect(violations.map((v) => v.line), [2]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
   });
 }

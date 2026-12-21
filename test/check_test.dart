@@ -25,6 +25,7 @@ void main() {
           'benchmark/vectors/TC-05_arch.bad.dart',
           'benchmark/vectors/TC-06_async.bad.dart',
           'benchmark/vectors/TC-07_lay.bad.dart',
+          'benchmark/vectors/TC-35_pw.bad.dart',
           'benchmark/vectors/TC-08_st.bad.dart',
           'benchmark/vectors/TC-09_ctx.bad.dart',
           'benchmark/vectors/TC-10_wid.bad.dart',
