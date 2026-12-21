@@ -559,7 +559,7 @@ the three real-signal classes are fixed out of band.
 ## Adjudication 2026-11-07 (MVP external evaluation, FOLLOWUP-01 F-011)
 
 Pilot-3-equivalent data arrived via the generic-prompt MVP run
-(FG `bc46a7b`, ERP `lib/` at `a6e17772`, read-only): 697/697
+(FG `362ec02`, ERP `lib/` at `a6e17772`, read-only): 697/697
 parse-clean, 0 duplicates, `--jobs 4` finding-identical, baseline
 update→green, `--diff` scoped + exit-2-with-cause off-git.
 Per-bar verdicts: parse MET; duplicates MET; MET-noise-per-Q3
@@ -844,7 +844,7 @@ off-gate on the selective yaml.
 - §5 ADJUDICATED 2026-11-07 (MVP run F-011): 6 bars MET
   (parse, duplicates/MET-mechanism, baseline/diff, signals,
   generality, R2-6), 2 NOT MET (ASYNC precision, no-new-class).
-  Isolate parallelism LANDED (`3f2bf85` `--jobs`, equivalence
+  Isolate parallelism LANDED (`82ce922` `--jobs`, equivalence
   proven in the field). ROUND CLOSED: residual program
   graduates to SYS-CAL-004 (F-012–F-017).
 - Scope broadened 2026-11-05 (§7 + Broadening notes): ERP is

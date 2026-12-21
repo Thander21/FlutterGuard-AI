@@ -5,8 +5,8 @@ executed per `docs/prompt.md` (generic external-evaluation prompt).
 
 ## Method deviations (recorded)
 
-- FG version is HEAD `06df48f` (detached worktree, cleaned up
-  after), not the prompt's pinned `bc46a7b`: the pin predates R3
+- FG version is HEAD `4ae1a9f` (detached worktree, cleaned up
+  after), not the prompt's pinned `362ec02`: the pin predates R3
   and the residue program, and the pinned commits with the new
   rules are still local-only (third parties cannot fetch them
   until the origin push). The pin must advance together with
@@ -20,7 +20,7 @@ executed per `docs/prompt.md` (generic external-evaluation prompt).
 
 ## 0. Environment
 
-- FG worktree `06df48f`, `dart pub get` clean (2 packages with
+- FG worktree `4ae1a9f`, `dart pub get` clean (2 packages with
   newer incompatible versions noted, constraints respected).
 - Dart 3.13.7 / Windows x64; Flutter 3.47.9 present (not used).
 - Target `xGames/Null-Chronicle/lib` @ `19b4447`, git clean

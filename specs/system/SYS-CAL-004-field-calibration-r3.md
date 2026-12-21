@@ -8,7 +8,7 @@ kind: "system"
 
 # 1. Problem
 
-The MVP external evaluation (FOLLOWUP-01 F-011: FG `bc46a7b`
+The MVP external evaluation (FOLLOWUP-01 F-011: FG `362ec02`
 via read-only worktree, ERP `lib/` at `a6e17772`) returned
 APROVAR-COM-RESSALVAS: the engine is MVP-ready (697/697
 parse-clean, 0 duplicates, `--jobs 4` finding-identical,
@@ -261,7 +261,7 @@ hold on golden vectors + dogfood as well as field corpora.
 # 8. Implementation Status
 
 - Chartered 2026-11-07 from F-011–F-017 (MVP run at
-  `bc46a7b` / ERP `a6e17772`). Q1–Q8 await owner review;
+  `362ec02` / ERP `a6e17772`). Q1–Q8 await owner review;
   no implementation starts before ratification.
 - RATIFIED 2026-11-07: Q1–Q8 all adopted as recommended
   (option A throughout). Program unblocked: R3-1 → R3-5

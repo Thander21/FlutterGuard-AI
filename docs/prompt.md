@@ -11,13 +11,13 @@ PowerShell no Windows; em macOS/Linux adapte os caminhos.
 ISOLAMENTO (escolha UMA opção; nada é instalado no `<ALVO>`):
 
   Opção A — você JÁ tem um clone do FlutterGuard-AI:
-    git worktree add --detach <FG> 7695b0801bd94b73aa12b4893f0edcc17c26b4df
+    git worktree add --detach <FG> 17690397647cfeeba3913e896137d5e1b41f82e0
     cd <FG>; dart pub get
 
   Opção B — você NÃO tem o repo (começando do zero):
     git clone https://github.com/Thander21/FlutterGuard-AI.git <FG>
     cd <FG>
-    git checkout 7695b0801bd94b73aa12b4893f0edcc17c26b4df
+    git checkout 17690397647cfeeba3913e896137d5e1b41f82e0
     dart pub get
 
   Prove o não-poluimento: rode `git status --short` no `<ALVO>`

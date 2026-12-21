@@ -10,8 +10,8 @@ the round-2 shape.
   `docs/pilots/RELATORIO_FlutterGuard_reteste_ERP.md` (§0 table).
 - Round-2 baseline: `fb61306`, 694 files, Dart 3.13.7, Windows x64,
   no config, no `init`, 31.6 s, 2,355 findings, 76 duplicates.
-- This runbook prepared at `3f2bf85` (2026-11-07). Record the actual
-  hash you run; if it moved past `3f2bf85`, note the delta.
+- This runbook prepared at `82ce922` (2026-11-07). Record the actual
+  hash you run; if it moved past `82ce922`, note the delta.
 
 ## 0. Preconditions
 
@@ -155,7 +155,7 @@ Record the merge-base hash when git is present.
 ## 7. Optional: `--jobs` field check
 
 The isolate-parallelism follow-up landed after the R2 program
-(`3f2bf85`). If time allows, validate it is finding-identical in
+(`82ce922`). If time allows, validate it is finding-identical in
 the field:
 
 ```powershell
