@@ -10,6 +10,8 @@ Entry points: [README.md](../README.md) (English), [LEIAME.md](../LEIAME.md)
   log), and the field-test intake (`FOLLOWUP-01`, open).
 - [`pilots/`](pilots/) — as-received field pilot reports backing the
   calibration specs; kept verbatim (language as written, not curated).
+- `calibration-erp-pdv-*.md` — ERP PDV D+ field runs. The 2026-12-21
+  record is the project freeze: read its re-entry notes first.
 - [`_origem/`](_origem/) — frozen archive of the founding Portuguese
   docs. Reconciled into plans; never edited in place.
 - [`_rulesHackathon/`](_rulesHackathon/) — out of scope: hackathon
