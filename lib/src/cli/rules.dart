@@ -254,7 +254,7 @@ final ruleAnalyzers = <RuleAnalyzer>[
     id: 'FG-ENV-029',
     spec: 'specs/TS-29-env-guard.md',
     analyze: analyzeEnvFile,
-    extensions: const {},
+    extensions: const {'.dart'},
     namePrefixes: const {'.env'},
   ),
   RuleAnalyzer(
