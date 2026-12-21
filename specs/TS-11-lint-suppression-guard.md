@@ -8,9 +8,10 @@ analysis: "parse-only"
 ast_nodes:
   - "Token.precedingComments[type='//']"
   - "CatchClause[body empty]"
-invariant: "No single-line comment MUST contain a bare 'ignore:' or 'ignore_for_file:' (a suppression without same-line or preceding-line rationale); no catch clause MUST have an empty body. Fully-empty catches and bare suppressions are errors; comment-only catches are warnings."
+invariant: "No single-line comment MUST contain a bare 'ignore:' or 'ignore_for_file:' (a suppression without same-line rationale, preceding-line marker rationale, or full waive-token cover); no catch clause MUST have an empty body. Fully-empty catches and bare suppressions are errors; comment-only catches are warnings."
 fp_limits:
-  - "justified suppressions (directive + same-line rationale — //, spaced dash, marker word, or non-code comma item — or preceding-line // rationale)"
+  - "justified suppressions (directive + same-line rationale — //, spaced dash, marker word, or non-code comma item — or preceding-line marker rationale carrying a waiver marker word)"
+  - "suppressions whose every code is a waive_tokens entry (SYS-CLI-001a §2)"
   - "doc (///) and block (/* */) comments mentioning ignore"
   - "comments mentioning ignore without the colon"
   - "non-empty catch blocks (handle or rethrow)"
@@ -32,10 +33,14 @@ finding, handle the error, or `rethrow` — never suppress, never swallow.
 A suppression that carries its rationale on the same line
 (`// ignore: x // why`) is a reviewed decision, not a silencing:
 the gate spares it (SYS-CAL-002 P1-5), as do the other
-same-line shapes real projects write (§3). A rationale on the
-immediately preceding own-line `//` comment justifies too
-(SYS-CAL-003 R2-3); and a catch holding only a comment warns
-where a fully-empty catch errors.
+same-line shapes real projects write (§3). A waiver marker
+(`justificativa:`/`rationale:`/`reason:`/`motivo:` plus
+non-blank text — the universal-waiver words) on the immediately
+preceding own-line `//` comment justifies too; plain prose
+above does NOT (field 2026-11-20: the any-comment rule judged
+byte-identical suppressions oppositely by adjacent comment
+flavor — F-033). A catch holding only a comment warns where a
+fully-empty catch errors.
 
 # 2. Canonical Auto-Heal Recipe (Before / After)
 
@@ -58,8 +63,9 @@ finding fixed at its root cause.)
 
 Comments are walked from the token stream (`precedingComments`), not
 the AST: any `//` line comment containing the directive text without
-same-line or preceding-line rationale is flagged, anywhere in the
-file. Same-line rationale, after the directive, is any of:
+same-line rationale, preceding-line marker rationale, or full
+waive-token cover is flagged, anywhere in the file. Same-line
+rationale, after the directive, is any of:
 
 - a second `//` followed by non-blank text;
 - a spaced dash separator (` - `, ` – `, ` — `) followed by
@@ -112,12 +118,22 @@ counts as empty when every statement is an `EmptyStatement` (bare
   dash), `// ignore: x, justificativa:` (empty marker),
   `// ignore: a, b,`, `// ignore_for_file: type=lint`: MUST
   be flagged (bare). [eval: unit fixture]
-- Preceding-line rationale (reason on the immediately
-  preceding own-line `//`, non-doc, non-ignore, non-blank,
-  no blank gap): MUST NOT be flagged. [eval: TC-11.good]
-- Preceding-line `///`, `// ignore:`, empty `//`, or
-  blank-gap lines do NOT justify: MUST be flagged.
+- Preceding-line marker rationale (a waiver marker word plus
+  non-blank text on the immediately preceding own-line `//`,
+  non-doc, non-ignore, no blank gap): MUST NOT be flagged.
+  [eval: TC-11.good]
+- Preceding-line plain prose (no marker word), `///`,
+  `// ignore:`, empty `//`, or blank-gap lines do NOT justify:
+  MUST be flagged. [eval: unit fixture]
+- Bare STYLE-lint suppressions (`use_setters_to_change_properties`,
+  `specify_nonobvious_property_types`, ...): MUST be flagged —
+  bare is bare (the rule cannot categorize lints parse-only);
+  the rationale escape is the reviewed-decision channel.
   [eval: unit fixture]
+- Suppression whose every code is a `waive_tokens` entry:
+  MUST NOT be flagged. [eval: unit fixture (temp project)]
+- Mixed waived + unwaived codes: MUST be flagged
+  (fail-closed — partly unaccounted). [eval: unit fixture]
 - `ignore` without the colon: MUST NOT be flagged. [eval: unit fixture]
 - Print-only catch: clean (non-empty by design). [unevaluated]
 

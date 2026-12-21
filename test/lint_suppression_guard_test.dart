@@ -9,7 +9,7 @@ void main() {
       final violations = analyzeLintSuppressionFile(
         'benchmark/vectors/TC-11_lint.bad.dart',
       );
-      expect(violations.map((v) => v.line), [6, 12, 15, 23, 28, 31, 34]);
+      expect(violations.map((v) => v.line), [6, 12, 15, 23, 28, 31, 34, 38]);
       expect(violations.first.message, contains('ignore:'));
       expect(violations.first.message, contains('root cause'));
       expect(violations[1].message, contains('empty catch'));
@@ -217,6 +217,75 @@ void f() {
 }
 ''');
         expect(analyzeLintSuppressionFile(path), isEmpty);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('preceding marker justifies, plain prose flags (F-033)', () {
+      final root = Directory.systemTemp.createTempSync('lint_test.');
+      try {
+        final path = '${root.path}/preceding.dart';
+        File(path).writeAsStringSync('''
+void f() {
+  // rationale: intentional non-setter API
+  // ignore: use_setters_to_change_properties
+  a();
+  // Notifier description without a marker word.
+  // ignore: use_setters_to_change_properties
+  b();
+}
+''');
+        final violations = analyzeLintSuppressionFile(path);
+        expect(violations.map((v) => v.line), [6]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('waive_tokens cover all-codes suppressions only (F-031)', () {
+      final root = Directory.systemTemp.createTempSync('lint_test.');
+      try {
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+waive_tokens: [design_tokens]
+''');
+        final clean = '${root.path}/clean.dart';
+        File(clean).writeAsStringSync('''
+void f() {
+  // ignore: design_tokens
+  a();
+}
+''');
+        expect(analyzeLintSuppressionFile(clean), isEmpty);
+        final mixed = '${root.path}/mixed.dart';
+        File(mixed).writeAsStringSync('''
+void f() {
+  // ignore: design_tokens, use_setters_to_change_properties
+  a();
+}
+''');
+        final violations = analyzeLintSuppressionFile(mixed);
+        expect(violations.map((v) => v.line), [2]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('malformed waive_tokens degrade to no tokens (F-031)', () {
+      final root = Directory.systemTemp.createTempSync('lint_test.');
+      try {
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+waive_tokens: design_tokens
+''');
+        final path = '${root.path}/node.dart';
+        File(path).writeAsStringSync('''
+void f() {
+  // ignore: design_tokens
+  a();
+}
+''');
+        final violations = analyzeLintSuppressionFile(path);
+        expect(violations.map((v) => v.line), [2]);
       } finally {
         root.deleteSync(recursive: true);
       }

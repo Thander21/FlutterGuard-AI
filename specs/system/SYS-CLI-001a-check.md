@@ -60,12 +60,23 @@ when its line or the line directly above carries a `//`
 rationale marker (`justificativa:`/`rationale:`/`reason:`/
 `motivo:` plus non-blank text, the FG-LINT-009 marker words;
 the preceding line must be own-line, non-doc, non-ignore).
-Marker-required on both lines — stricter than LINT-009's loose
-preceding prose, since explanatory comments routinely sit above
-real violations. Line-based and fail-closed (unreadable files
-and out-of-range lines never waive); applies in `check`
-(sequential and parallel tails, hence MCP `analyze_ast`), never
-in `grade` (vectors stay pure).
+Marker-required on both lines — at parity with LINT-009's
+marker-required preceding rule (tightened 2026-11-20, F-033;
+explanatory comments routinely sit above real violations).
+Line-based and fail-closed (unreadable files and out-of-range
+lines never waive); applies in `check` (sequential and
+parallel tails, hence MCP `analyze_ast`), never in `grade`
+(vectors stay pure).
+
+Project waiver tokens (field calibration 2026-11-20): the
+top-level `waive_tokens:` key lists project-blessed tokens
+(strings). A `// ignore:` comment naming a listed token
+exempts the finding on its line (TOK-020 construction lines,
+any-code match) or the suppression itself (LINT-009,
+every-code match — mixed waived + unwaived codes still
+flag). Nearest config wins; a missing section or malformed
+entries (non-list, non-string/empty codes) degrade to no
+tokens — never to file verdicts.
 
 File scopes (SYS-CAL-003 R2-5 tail T4): the walk covers the
 registered extension union (`.dart` plus every non-Dart scope
@@ -120,6 +131,13 @@ or without the section; the map only adds `Type`/`Type.ctor`
 extras, theme `except` globs, and a custom message.
 Malformed extras (wrong arity, empty segments, lowercase
 types, non-strings) are ignored.
+
+`env_keys` (FG-ENV-029): a map `{retired?}` — `retired`
+lists keys removed from both sides of the parity comparison
+(field calibration 2026-11-20: retired keys are stripped by
+the loader, so parity must not judge them). Missing section
+or malformed entries (non-list, non-string/empty keys)
+degrade to no retirements.
 
 `i18n` (FG-I18N-021): a map `{widgets?, except?, message?}` —
 presence (even an empty map) opts in, banning literal text in

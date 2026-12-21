@@ -116,7 +116,8 @@ FlatRuleConfig _loadTokConfig(String path) {
 }
 
 /// Parses [path] and collects hardcoded tokens (raw names become
-/// [TokExtra] entries; malformed ones drop).
+/// [TokExtra] entries; malformed ones drop), then drops
+/// constructions on waive-token lines (F-031).
 List<TokViolation> _scanTokFile(
   String path,
   Set<String> names,
@@ -127,7 +128,41 @@ List<TokViolation> _scanTokFile(
   final result = parseString(content: source, path: path);
   final guard = ThemeTokenGuard(result.lineInfo, extras, message: message);
   result.unit.accept(guard);
-  return guard.violations;
+  final waived = loadWaiveTokens(path);
+  if (waived.isEmpty) return guard.violations;
+  final lines = source.split('\n');
+  return guard.violations
+      .where((violation) => !_onWaivedLine(lines, violation.line, waived))
+      .toList();
+}
+
+/// True when 1-based [line] or the line directly above carries
+/// `// ignore:` naming a [waived] token (any-code match). The
+/// own line needs a `//` marker before the directive (string
+/// content never waives); the preceding line must be an
+/// own-line `//` comment (non-doc, like the waiver rule).
+bool _onWaivedLine(List<String> lines, int line, Set<String> waived) {
+  bool blesses(String code) => waived.contains(code);
+  bool scanLine(String text, {required bool ownLine}) {
+    final marker = text.indexOf('//');
+    if (marker < 0) return false;
+    if (!ownLine) {
+      final trimmed = text.trim();
+      if (!trimmed.startsWith('//') || trimmed.startsWith('///')) {
+        return false;
+      }
+    }
+    final comment = text.substring(marker);
+    final at = comment.indexOf('ignore:');
+    if (at < 0) return false;
+    final codes = comment.substring(at + 'ignore:'.length).split(',');
+    return codes.map((code) => code.trim()).any(blesses);
+  }
+
+  if (line < 1 || line > lines.length) return false;
+  if (scanLine(lines[line - 1], ownLine: true)) return true;
+  if (line < 2) return false;
+  return scanLine(lines[line - 2], ownLine: false);
 }
 
 /// Flags Color constructions and configured extra ctors.

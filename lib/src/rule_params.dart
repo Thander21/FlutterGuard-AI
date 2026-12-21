@@ -230,3 +230,15 @@ List<V> runFlatRule<V extends RuleViolation>(
   return scan({...defaults, ...loaded.names}, loaded.message)
     ..sort((a, b) => a.line.compareTo(b.line));
 }
+
+/// Project-blessed waiver tokens from the top-level
+/// `waive_tokens:` key (SYS-CLI-001a §2), shared by FG-LINT-009
+/// (every-code cover) and FG-TOK-020 (any-code line match).
+/// Missing/malformed configs degrade to empty — never verdicts.
+Set<String> loadWaiveTokens(String target) {
+  return RuleListConfig.load<String>(
+    target,
+    'waive_tokens',
+    (item) => item is String && item.isNotEmpty ? item : null,
+  ).items.toSet();
+}

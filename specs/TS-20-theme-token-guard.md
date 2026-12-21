@@ -8,8 +8,9 @@ analysis: "parse-only"
 ast_nodes:
   - "InstanceCreationExpression"
   - "MethodInvocation[constructor-shaped]"
-invariant: "Every `Color` construction — unnamed or channel ctors by default, plus configured extra_ctors — MUST NOT appear outside the `theme_tokens` `except` files (default: the project's theme files; a configured `except` replaces the default)."
+invariant: "Every `Color` construction — unnamed or channel ctors by default, plus configured extra_ctors — MUST NOT appear outside the `theme_tokens` `except` files (default: the project's theme files; a configured `except` replaces the default), except on lines carrying a `waive_tokens` token (SYS-CLI-001a §2)."
 fp_limits:
+  - "constructions on waive-token lines (`// ignore: <token>` on the line or directly above)"
   - "theme tokens (properties, scheme lookups — never constructions)"
   - "Colors.* swatches (property access)"
   - "non-channel named ctors (Color.lerp, ...)"
@@ -53,6 +54,14 @@ so a project that keeps a default location must list it again.
 An injected config (tests) is used verbatim, without the
 default. Discovery, merging (nearest wins), and lenient degrade follow
 SYS-CLI-001a §2.
+
+Project-blessed tokens (field 2026-11-20 — F-031): seed colors
+passed to `ColorScheme.fromSeed` under the project's own waiver
+(`// ignore: design_tokens`) are reviewed theme decisions, not
+rogue literals. A construction on a line — or directly below an
+own-line comment — carrying `// ignore:` that names a
+`waive_tokens` entry does not flag. The match is any-code (one
+blessed token blesses the site); unlisted tokens never exempt.
 
 # 2. Canonical Auto-Heal Recipe (Before / After)
 
@@ -120,6 +129,21 @@ only — prefixed calls carry no ctor name).
   lowercase types) are ignored. [eval: unit fixture]
 - Custom `message` surfaces in the violation. [eval: unit
   fixture]
+- `// ignore: design_tokens` on the construction's own line
+  (token waived): MUST NOT be flagged. [eval: unit fixture
+  (temp project)]
+- Waive-token ignore on the immediately preceding own-line
+  comment: MUST NOT be flagged. [eval: unit fixture (temp
+  project)]
+- Mixed `// ignore: foo, design_tokens` (waived token among
+  codes): MUST NOT be flagged (any-code match). [eval: unit
+  fixture (temp project)]
+- Unlisted token (`// ignore: other`): MUST be flagged.
+  [eval: unit fixture]
+- No `waive_tokens` configured: MUST be flagged (no default
+  tokens). [eval: TC-20.bad]
+- Malformed `waive_tokens` (non-list, non-string/empty
+  entries): ignored. [eval: unit fixture]
 - Same-file `class Color` carve-out: none in v1 (a
   project-defined `Color` still flags; `except` covers
   it). [unevaluated]

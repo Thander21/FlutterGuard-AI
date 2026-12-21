@@ -173,5 +173,85 @@ Object build() {
         root.deleteSync(recursive: true);
       }
     });
+
+    test('waive_tokens bless construction lines (F-031)', () {
+      final root = Directory.systemTemp.createTempSync('tok_test.');
+      try {
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+waive_tokens: [design_tokens]
+''');
+        final above = '${root.path}/above.dart';
+        File(above).writeAsStringSync('''
+Object build() {
+  // ignore: design_tokens
+  return Tile(color: Color(0xFF0000));
+}
+''');
+        expect(analyzeTokFile(above), isEmpty);
+        final same = '${root.path}/same.dart';
+        File(same).writeAsStringSync('''
+Object build() {
+  return Tile(color: Color(0xFF0000)); // ignore: design_tokens
+}
+''');
+        expect(analyzeTokFile(same), isEmpty);
+        final mixed = '${root.path}/mixed.dart';
+        File(mixed).writeAsStringSync('''
+Object build() {
+  // ignore: other_lint, design_tokens
+  return Tile(color: Color(0xFF0000));
+}
+''');
+        expect(
+          analyzeTokFile(mixed),
+          isEmpty,
+          reason: 'any-code match: one blessed token blesses the site',
+        );
+        final unlisted = '${root.path}/unlisted.dart';
+        File(unlisted).writeAsStringSync('''
+Object build() {
+  // ignore: other_lint
+  return Tile(color: Color(0xFF0000));
+}
+''');
+        expect(analyzeTokFile(unlisted).map((v) => v.line), [3]);
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('waive_tokens ignore strings and malformed lists (F-031)', () {
+      final root = Directory.systemTemp.createTempSync('tok_test.');
+      try {
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+waive_tokens: [design_tokens]
+''');
+        final str = '${root.path}/str.dart';
+        File(str).writeAsStringSync('''
+Object build() {
+  final note = 'ignore: design_tokens';
+  return Tile(color: Color(0xFF0000));
+}
+''');
+        expect(analyzeTokFile(str).map((v) => v.line), [
+          3,
+        ], reason: 'a string naming the token is not a waiver comment');
+        File('${root.path}/flutterguard.yaml').writeAsStringSync('''
+waive_tokens: design_tokens
+''');
+        final malformed = '${root.path}/malformed.dart';
+        File(malformed).writeAsStringSync('''
+Object build() {
+  // ignore: design_tokens
+  return Tile(color: Color(0xFF0000));
+}
+''');
+        expect(analyzeTokFile(malformed).map((v) => v.line), [
+          3,
+        ], reason: 'malformed waive_tokens degrade to no tokens');
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
   });
 }

@@ -33,3 +33,7 @@ void second() {}
 
 // ignore: unused_element -
 void third() {}
+
+// Plain prose above justifies nothing (F-033 field shape).
+// ignore: use_setters_to_change_properties
+void fourth() {}

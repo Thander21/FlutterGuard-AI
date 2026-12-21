@@ -13,6 +13,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import '../rule_params.dart';
 import '../util.dart';
 import 'rule_violation.dart';
 
@@ -42,7 +43,11 @@ class LintSuppressionViolation implements RuleViolation {
 List<LintSuppressionViolation> analyzeLintSuppressionFile(String path) {
   final source = File(path).readAsStringSync();
   final result = parseString(content: source, path: path);
-  final guard = LintSuppressionGuard(result.lineInfo, source);
+  final guard = LintSuppressionGuard(
+    result.lineInfo,
+    source,
+    waived: loadWaiveTokens(path),
+  );
   result.unit.accept(guard);
   _scanComments(result.unit, guard.checkComment);
   return guard.violations..sort((a, b) => a.line.compareTo(b.line));
@@ -70,19 +75,24 @@ void _scanComments(
 
 /// Flags suppression comments and empty catch blocks.
 ///
-/// Scope (R2-3): any `//` line comment containing a bare `ignore:` or
-/// `ignore_for_file:` (case-sensitive, anywhere in the file), and any
-/// catch clause whose body holds no real statement. Justified
-/// suppressions (same-line rationale — `//`, a spaced dash, a
-/// marker word, or a non-code comma item — or a preceding-line
-/// `//` rationale), doc
-/// (`///`), and block (`/* */`) comments are never suppressions and
-/// stay clean. Comment-only catches warn; fully-empty catches error.
+/// Scope (R2-3, tightened F-033): any `//` line comment containing
+/// a bare `ignore:` or `ignore_for_file:` (case-sensitive,
+/// anywhere in the file), and any catch clause whose body holds
+/// no real statement. Justified suppressions (same-line
+/// rationale — `//`, a spaced dash, a marker word, or a non-code
+/// comma item — a preceding-line marker rationale, or full
+/// waive-token cover), doc (`///`), and block (`/* */`)
+/// comments are never suppressions and stay clean.
+/// Comment-only catches warn; fully-empty catches error.
 class LintSuppressionGuard extends RecursiveAstVisitor<void> {
-  LintSuppressionGuard(this._lineInfo, this._source);
+  LintSuppressionGuard(this._lineInfo, this._source, {this.waived = const {}});
 
   final LineInfo _lineInfo;
   final String _source;
+
+  /// Project-blessed waiver tokens (`waive_tokens:`): a
+  /// suppression covered in every code stays clean.
+  final Set<String> waived;
   final List<LintSuppressionViolation> violations = [];
 
   late final List<String> _lines = _source.split('\n');
@@ -106,6 +116,7 @@ class LintSuppressionGuard extends RecursiveAstVisitor<void> {
     }
     if (_isJustified(lexeme, directive)) return;
     if (_hasPrecedingRationale(offset)) return;
+    if (_coveredByWaiveTokens(lexeme, directive)) return;
     violations.add(
       LintSuppressionViolation(
         line: _lineInfo.getLocation(offset).lineNumber,
@@ -117,9 +128,10 @@ class LintSuppressionGuard extends RecursiveAstVisitor<void> {
     );
   }
 
-  /// True when the line above [offset] carries `//` rationale: an
-  /// own-line `//` comment (non-doc, non-ignore) with non-blank
-  /// text and no blank gap.
+  /// True when the line above [offset] carries marker rationale:
+  /// an own-line `//` comment (non-doc, non-ignore, no blank
+  /// gap) with a waiver marker word plus text. Plain prose
+  /// above justifies nothing (F-033).
   bool _hasPrecedingRationale(int offset) {
     final line = _lineInfo.getLocation(offset).lineNumber;
     if (line < 2) return false;
@@ -128,7 +140,22 @@ class LintSuppressionGuard extends RecursiveAstVisitor<void> {
     if (previous.contains('ignore_for_file:') || previous.contains('ignore:')) {
       return false;
     }
-    return previous.substring(2).trim().isNotEmpty;
+    return hasWaiverMarker(previous);
+  }
+
+  /// True when every suppression code in [lexeme] is waived:
+  /// codes are the comma-separated items after [directive]
+  /// (rationale tail after `//` stripped); the list must be
+  /// non-empty with no blanks, and each item must name a
+  /// [waived] token (fail-closed).
+  bool _coveredByWaiveTokens(String lexeme, String directive) {
+    if (waived.isEmpty) return false;
+    var rest = lexeme.substring(lexeme.indexOf(directive) + directive.length);
+    final tail = rest.indexOf('//');
+    if (tail != -1) rest = rest.substring(0, tail);
+    final codes = rest.split(',').map((item) => item.trim()).toList();
+    if (codes.isEmpty || codes.any((code) => code.isEmpty)) return false;
+    return codes.every(waived.contains);
   }
 
   @override
