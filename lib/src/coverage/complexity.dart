@@ -1,9 +1,12 @@
 // SYS-COV-001: McCabe cyclomatic complexity per declaration.
 //
 // Pure, synchronous, AST-sited. Only named declarations WITH bodies
-// are scored (functions, methods, constructors); closures and local
-// functions fold their branches into the enclosing entry, and
-// bodiless declarations (abstract/external) are skipped.
+// are scored (functions, methods, constructors); non-test closures
+// and local functions fold their branches into the enclosing
+// entry, and bodiless declarations (abstract/external) are
+// skipped. Test-API closures (`test`/`group`/`setUp`/`setUpAll`/
+// `tearDown`/`tearDownAll` in a test-importing file) score as
+// independent entries (F-032).
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
@@ -44,8 +47,19 @@ List<MethodComplexity> analyzeComplexity(String source, {String? path}) {
   );
   final collector = _ComplexityCollector(result.lineInfo);
   result.unit.accept(collector);
-  return collector.methods;
+  return collector.methods..sort((a, b) => a.line.compareTo(b.line));
 }
+
+/// Test-API invocation names whose closure arguments score as
+/// independent entries (F-032, TS-25).
+const testApiNames = <String>{
+  'test',
+  'group',
+  'setUp',
+  'setUpAll',
+  'tearDown',
+  'tearDownAll',
+};
 
 class _ComplexityCollector extends RecursiveAstVisitor<void> {
   _ComplexityCollector(this._lineInfo);
@@ -54,6 +68,8 @@ class _ComplexityCollector extends RecursiveAstVisitor<void> {
   final List<MethodComplexity> methods = [];
   final List<String?> _classStack = [];
   final List<int> _branchStack = [];
+  final List<String> _nameStack = [];
+  var _hasTestImport = false;
 
   String? get _className =>
       _classStack.reversed.firstWhere((n) => n != null, orElse: () => null);
@@ -82,8 +98,10 @@ class _ComplexityCollector extends RecursiveAstVisitor<void> {
       return;
     }
     _branchStack.add(0);
+    _nameStack.add(name);
     superVisit(node);
     final branches = _branchStack.removeLast();
+    _nameStack.removeLast();
     methods.add(
       MethodComplexity(
         name: name,
@@ -92,6 +110,37 @@ class _ComplexityCollector extends RecursiveAstVisitor<void> {
         complexity: 1 + branches,
       ),
     );
+  }
+
+  /// Opens an independent entry for a test-API closure: its
+  /// branches count toward itself only, never the enclosing
+  /// entry (stack discipline pauses the outer counter).
+  void _closureEntry(String name, FunctionExpression node) {
+    _branchStack.add(0);
+    _nameStack.add(name);
+    super.visitFunctionExpression(node);
+    final branches = _branchStack.removeLast();
+    _nameStack.removeLast();
+    methods.add(
+      MethodComplexity(
+        name: name,
+        line: _lineInfo.getLocation(node.offset).lineNumber,
+        endLine: _lineInfo.getLocation(node.end).lineNumber,
+        complexity: 1 + branches,
+      ),
+    );
+  }
+
+  /// The test-API invocation [node] is a direct argument of, or
+  /// null when the closure folds into the enclosing entry.
+  MethodInvocation? _testApiCall(FunctionExpression node) {
+    if (!_hasTestImport || _branchStack.isEmpty) return null;
+    final args = node.parent;
+    if (args is! ArgumentList) return null;
+    final call = args.parent;
+    if (call is! MethodInvocation || call.target != null) return null;
+    if (!testApiNames.contains(call.methodName.name)) return null;
+    return call;
   }
 
   /// Recurses without re-entering the entry logic. Each override calls
@@ -156,6 +205,33 @@ class _ComplexityCollector extends RecursiveAstVisitor<void> {
     final cls = _className ?? '';
     final name = node.name?.lexeme;
     _entry(name == null ? cls : '$cls.$name', node, node.body);
+  }
+
+  @override
+  void visitImportDirective(ImportDirective node) {
+    final uri = node.uri.stringValue ?? '';
+    if (uri.startsWith('package:test/') ||
+        uri.startsWith('package:flutter_test/')) {
+      _hasTestImport = true;
+    }
+    super.visitImportDirective(node);
+  }
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    final call = _testApiCall(node);
+    if (call == null) {
+      super.visitFunctionExpression(node);
+      return;
+    }
+    final enclosing = _nameStack.isEmpty ? '<file>' : _nameStack.last;
+    final api = call.methodName.name;
+    final args = call.argumentList.arguments;
+    final first = args.isEmpty ? null : args.first;
+    final label = first is SimpleStringLiteral
+        ? "'${first.value}'"
+        : '@${_lineInfo.getLocation(node.offset).lineNumber}';
+    _closureEntry('closure in $enclosing ($api $label)', node);
   }
 
   @override

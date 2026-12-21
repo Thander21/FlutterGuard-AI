@@ -87,5 +87,101 @@ class Worker extends Base {
         root.deleteSync(recursive: true);
       }
     });
+
+    test('scores test-API closures independently (F-032)', () {
+      final root = Directory.systemTemp.createTempSync('cc_test.');
+      try {
+        final path = '${root.path}/test_main.dart';
+        File(path).writeAsStringSync('''
+import 'package:test/test.dart';
+
+void main() {
+  test('C1', () {
+    if (a) x();
+    if (b) y();
+  });
+}
+''');
+        final violations = analyzeCcFile(path, maxComplexity: 2);
+        expect(violations.map((v) => v.line), [4]);
+        expect(
+          violations.single.message,
+          contains("closure in main (test 'C1')"),
+        );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('excludes test closures from the enclosing body (F-032)', () {
+      final root = Directory.systemTemp.createTempSync('cc_test.');
+      try {
+        final path = '${root.path}/own_branch.dart';
+        File(path).writeAsStringSync('''
+import 'package:test/test.dart';
+
+void main() {
+  if (verbose) print('run');
+  group('G1', () {
+    if (a) x();
+    if (b) y();
+  });
+}
+''');
+        final violations = analyzeCcFile(path, maxComplexity: 2);
+        expect(violations.map((v) => v.line), [5]);
+        expect(
+          violations.single.message,
+          contains("closure in main (group 'G1')"),
+        );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('names non-literal test descriptions by line (F-032)', () {
+      final root = Directory.systemTemp.createTempSync('cc_test.');
+      try {
+        final path = '${root.path}/dynamic.dart';
+        File(path).writeAsStringSync('''
+import 'package:test/test.dart';
+
+void main() {
+  test(label(), () {
+    if (a) x();
+    if (b) y();
+  });
+}
+''');
+        final violations = analyzeCcFile(path, maxComplexity: 2);
+        expect(violations.map((v) => v.line), [4]);
+        expect(
+          violations.single.message,
+          contains('closure in main (test @4)'),
+        );
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('folds test shapes without a test import (F-032)', () {
+      final root = Directory.systemTemp.createTempSync('cc_test.');
+      try {
+        final path = '${root.path}/no_import.dart';
+        File(path).writeAsStringSync('''
+void main() {
+  test('C1', () {
+    if (a) x();
+    if (b) y();
+  });
+}
+''');
+        final violations = analyzeCcFile(path, maxComplexity: 2);
+        expect(violations.map((v) => v.line), [1]);
+        expect(violations.single.message, contains("'main'"));
+      } finally {
+        root.deleteSync(recursive: true);
+      }
+    });
   });
 }
